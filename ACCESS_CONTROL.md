@@ -29,7 +29,7 @@ RideWise Assist supports exactly two roles (`UserRole` enum):
 | Full driving licence number (`driving_license_no`) | **NEVER EXPOSED** | **NEVER EXPOSED** |
 | Bulk customer contact / list export | **DENY** | **DENY** (not implemented) |
 | Other customers' profiles / bookings / payments / damage | **DENY** (`WHERE b.customer_id = ?` + `Booking not found.`) | **Allow** (targeted lookup by ID) |
-| Operational analytics (bookings, fleet, damage, payments, KYC) | **DENY** (`AuthorizationError`) | **Allow** (6 summary functions) |
+| Operational analytics (bookings, fleet, damage, payments, KYC, multi-dimension groupings) | **DENY** (`AuthorizationError`) | **Allow** (7 summary/analytics functions) |
 | Arbitrary / LLM-generated SQL or DB writes | **DENY** | **DENY** |
 
 ---
@@ -49,7 +49,7 @@ RideWise Assist supports exactly two roles (`UserRole` enum):
 
 - **Customer Isolation in SQL:** Customer functions never accept a `customer_id` parameter from caller queries; they bind `session.customer_id` directly into parameterized SQL `WHERE` clauses (`WHERE b.booking_id = ? AND b.customer_id = ?`).
 - **No Existence Oracle:** When a customer requests a `booking_id` that belongs to another customer or does not exist, `repository.py` returns the identical response (`success: False`, `data: None`, `error: "Booking not found."`).
-- **Targeted Agent Access:** Support agents query specific customers/bookings/damage claims by ID or bounded lists (`limit <= 100`), plus 6 aggregate analytical endpoints (`get_booking_status_summary`, `get_booking_counts`, `get_vehicle_status_summary`, `get_damage_claim_summary`, `get_payment_summary`, `get_kyc_status_summary`) that distinguish payment types, statuses, deposits, negative refunds, and GST.
+- **Targeted Agent Access:** Support agents query specific customers/bookings/damage claims by ID or bounded lists (`limit <= 100`), plus 7 aggregate analytical endpoints (`get_booking_status_summary`, `get_booking_counts`, `get_vehicle_status_summary`, `get_damage_claim_summary`, `get_payment_summary`, `get_kyc_status_summary`, and `get_operational_analytics` for allowlisted multi-dimension groupings by city, date range, and numeric bands) that distinguish payment types, statuses, deposits, negative refunds, and GST without exposing PII.
 
 ---
 
@@ -77,3 +77,4 @@ RideWise Assist supports exactly two roles (`UserRole` enum):
   1. Role selection at startup is an evaluation trust boundary rather than real identity verification.
   2. `get_customer_contact_for_agent` verifies that a `support_reason` string is supplied, not whether an external ticket ID exists (no ticketing system is part of this pack).
   3. Future LLM orchestration must still treat untrusted damage descriptions inside XML/data delimiters and never pass raw SQL generation tools to customers.
+

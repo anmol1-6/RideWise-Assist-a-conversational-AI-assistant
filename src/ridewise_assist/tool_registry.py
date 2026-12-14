@@ -47,6 +47,7 @@ from ridewise_assist.repository import (
     get_my_bookings,
     get_my_damage_reports,
     get_my_profile,
+    get_operational_analytics,
     get_payment_summary,
     get_vehicle_status_summary,
 )
@@ -847,6 +848,76 @@ class ToolRegistry:
                 handler=lambda s, _: self._wrap_repo_result(
                     "get_kyc_status_summary",
                     get_kyc_status_summary(s, db_path=self._db_path),
+                ),
+            ),
+            ToolSpec(
+                name="get_operational_analytics",
+                description=(
+                    "General allowlisted operational analytics & multi-dimension grouping (Support Agent only). "
+                    "Use for ANY count, grouping, or range breakdown across datasets: "
+                    "'customers' (group_by: city, kyc_status, customer_tier, signup_month, age_band), "
+                    "'vehicles' (group_by: status, vehicle_type, model, hub_name, ev_vs_ice, rate_band, battery_capacity_band), "
+                    "'bookings' (group_by: booking_status, city, hub_name, vehicle_type, vehicle_model, customer_tier, kyc_status, month, policy_version, duration_band, return_battery_band), "
+                    "'payments' (group_by: payment_type, payment_status, payment_method, city, hub_name, vehicle_type, customer_tier, month, amount_band), "
+                    "'damage_reports' (group_by: claim_status, damage_category, severity, reported_by, city, hub_name, vehicle_type, month, cost_band). "
+                    "Supports optional date_from/date_to (UTC YYYY-MM-DD), city_filter (normalizes Bengaluru/Bangalore/BLR), hub_filter, status_filter, customer_tier_filter, vehicle_type_filter, payment_type_filter, payment_method_filter."
+                ),
+                parameters_schema={
+                    "type": "object",
+                    "properties": {
+                        "dataset": {
+                            "type": "string",
+                            "enum": ["customers", "vehicles", "bookings", "payments", "damage_reports"],
+                        },
+                        "group_by": {"type": "string"},
+                        "date_from": {"type": "string", "description": "Optional start date YYYY-MM-DD (UTC)"},
+                        "date_to": {"type": "string", "description": "Optional end date YYYY-MM-DD (UTC)"},
+                        "city_filter": {"type": "string"},
+                        "hub_filter": {"type": "string"},
+                        "status_filter": {"type": "string"},
+                        "customer_tier_filter": {"type": "string"},
+                        "vehicle_type_filter": {"type": "string"},
+                        "payment_type_filter": {"type": "string"},
+                        "payment_method_filter": {"type": "string"},
+                        "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+                    },
+                    "required": ["dataset", "group_by"],
+                    "additionalProperties": False,
+                },
+                allowed_roles=agent,
+                required_args=frozenset({"dataset", "group_by"}),
+                arg_validators={
+                    "dataset": _val_non_empty_str("dataset", 32),
+                    "group_by": _val_non_empty_str("group_by", 48),
+                    "date_from": _val_optional_str("date_from", 32),
+                    "date_to": _val_optional_str("date_to", 32),
+                    "city_filter": _val_optional_str("city_filter", 64),
+                    "hub_filter": _val_optional_str("hub_filter", 64),
+                    "status_filter": _val_optional_str("status_filter", 32),
+                    "customer_tier_filter": _val_optional_str("customer_tier_filter", 32),
+                    "vehicle_type_filter": _val_optional_str("vehicle_type_filter", 32),
+                    "payment_type_filter": _val_optional_str("payment_type_filter", 32),
+                    "payment_method_filter": _val_optional_str("payment_method_filter", 32),
+                    "limit": _val_optional_int_range("limit", 1, 100),
+                },
+                handler=lambda s, a: self._wrap_repo_result(
+                    "get_operational_analytics",
+                    get_operational_analytics(
+                        s,
+                        dataset=a["dataset"],
+                        group_by=a["group_by"],
+                        date_from=a.get("date_from"),
+                        date_to=a.get("date_to"),
+                        city_filter=a.get("city_filter"),
+                        hub_filter=a.get("hub_filter"),
+                        status_filter=a.get("status_filter"),
+                        customer_tier_filter=a.get("customer_tier_filter"),
+                        vehicle_type_filter=a.get("vehicle_type_filter"),
+                        payment_type_filter=a.get("payment_type_filter"),
+                        payment_method_filter=a.get("payment_method_filter"),
+                        limit=(a.get("limit") if a.get("limit") is not None else 50),
+                        db_path=self._db_path,
+                    ),
                 ),
             ),
             # Support-agent calculation workflows (delegating to business_workflows.py)

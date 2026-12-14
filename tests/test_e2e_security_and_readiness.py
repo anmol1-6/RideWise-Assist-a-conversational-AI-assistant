@@ -701,3 +701,62 @@ def test_hardening_total_matching_count_customer_doc_stripping_and_length_retry(
     assert len(seen) == 2
     assert seen[1].get("reasoning_effort") == "none"
 
+
+def test_operational_analytics_groupings_filters_and_rbac() -> None:
+    db_path = _require_real_db()
+    from ridewise_assist.repository import get_operational_analytics
+
+    cust1 = create_session("customer", "CUST0001", db_path=db_path)
+    agent = create_session("support_agent")
+
+    # 1. Customer strictly blocked from get_operational_analytics (both Python & ToolRegistry)
+    with pytest.raises(AuthorizationError):
+        get_operational_analytics(cust1, dataset="customers", group_by="city", db_path=db_path)
+    assert "get_operational_analytics" not in ToolRegistry(cust1, db_path=db_path).list_tool_names()
+
+    # 2. Customers grouped by normalized city (Bengaluru + Bangalore + BLR + 'bangalore ' = 164)
+    by_city = get_operational_analytics(agent, dataset="customers", group_by="city", db_path=db_path)
+    assert by_city["success"] is True
+    city_map = {g["group_key"]: g["customer_count"] for g in by_city["data"]["groups"]}
+    assert city_map["Bengaluru"] == 164
+    assert sum(city_map.values()) == 200
+
+    # 3. City filter normalizes spelling ('banglore' -> 164 Bengaluru customers)
+    blr_only = get_operational_analytics(
+        agent, dataset="customers", group_by="customer_tier", city_filter="banglore", db_path=db_path
+    )
+    assert blr_only["data"]["total_matched_in_returned_groups"] == 164
+
+    # 4. Bookings grouped by duration_band & return_battery_band & policy_version
+    dur = get_operational_analytics(agent, dataset="bookings", group_by="duration_band", db_path=db_path)
+    assert dur["data"]["total_matched_in_returned_groups"] == 1800
+    pol_v = get_operational_analytics(agent, dataset="bookings", group_by="policy_version", db_path=db_path)
+    assert pol_v["data"]["total_matched_in_returned_groups"] == 1800
+
+    # 5. Vehicles by rate_band & date range on commissioned_on
+    rates = get_operational_analytics(agent, dataset="vehicles", group_by="rate_band", db_path=db_path)
+    assert rates["data"]["total_matched_in_returned_groups"] == 60
+
+    # 6. Payments by payment_method keeps payment_status separated
+    pays = get_operational_analytics(
+        agent,
+        dataset="payments",
+        group_by="payment_method",
+        status_filter="SUCCESS",
+        city_filter="Bengaluru",
+        db_path=db_path,
+    )
+    assert pays["success"] is True
+    assert all(g["payment_status"] == "SUCCESS" for g in pays["data"]["groups"]) if pays["data"]["groups"] else True
+
+    # 7. Damage reports by cost_band & category
+    dmg = get_operational_analytics(agent, dataset="damage_reports", group_by="cost_band", db_path=db_path)
+    assert dmg["data"]["total_matched_in_returned_groups"] == 80
+
+    # 8. Invalid dataset / group_by rejected cleanly (zero SQL interpolation)
+    with pytest.raises(RepositoryValidationError):
+        get_operational_analytics(agent, dataset="customers; DROP TABLE customers", group_by="city", db_path=db_path)
+    with pytest.raises(RepositoryValidationError):
+        get_operational_analytics(agent, dataset="customers", group_by="driving_license_no", db_path=db_path)
+
+

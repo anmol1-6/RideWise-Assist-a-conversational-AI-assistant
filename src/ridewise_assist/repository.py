@@ -1289,3 +1289,423 @@ def get_kyc_status_summary(
         extra_metadata={"time_basis": "current_snapshot_status"},
     )
 
+
+_CITY_NORM_EXPR = (
+    "CASE WHEN LOWER(TRIM(c.city)) IN ('bengaluru', 'bangalore', 'banglore', 'blr') "
+    "THEN 'Bengaluru' ELSE TRIM(c.city) END"
+)
+
+_STATUS_ALLOWED_BY_DATASET: dict[str, frozenset[str]] = {
+    "customers": frozenset({"VERIFIED", "PENDING", "REJECTED"}),
+    "vehicles": frozenset({"ACTIVE", "MAINTENANCE", "RETIRED"}),
+    "bookings": VALID_BOOKING_STATUSES,
+    "payments": frozenset({"SUCCESS", "FAILED", "PENDING"}),
+    "damage_reports": frozenset({"OPEN", "CHARGED", "DISPUTED", "WAIVED"}),
+}
+
+_VALID_TIERS = frozenset({"STANDARD", "SILVER", "GOLD"})
+_VALID_VEHICLE_TYPES = frozenset({"BIKE", "SCOOTER", "EV_BIKE", "EV_SCOOTER"})
+_VALID_PAYMENT_TYPES = frozenset({"BOOKING", "DEPOSIT", "PENALTY", "REFUND"})
+_VALID_PAYMENT_METHODS = frozenset({"UPI", "CARD", "WALLET", "CASH"})
+
+
+def _normalize_city_filter(city: str | None) -> str | None:
+    if city is None:
+        return None
+    if not isinstance(city, str) or not city.strip():
+        raise RepositoryValidationError("city_filter cannot be empty.")
+    cleaned = city.strip()
+    if cleaned.lower() in {"bengaluru", "bangalore", "banglore", "blr"}:
+        return "Bengaluru"
+    return cleaned
+
+
+_ANALYTICS_DATASET_SPECS: dict[str, dict[str, Any]] = {
+    "customers": {
+        "from_clause": "customers c",
+        "source_tables": ["customers"],
+        "aliases": {"c"},
+        "date_col": "c.created_at",
+        "date_is_day_only": False,
+        "status_col": "c.kyc_status",
+        "count_label": "customer_count",
+        "extra_select": None,
+        "extra_group_col": None,
+        "group_bys": {
+            "city": _CITY_NORM_EXPR,
+            "kyc_status": "c.kyc_status",
+            "customer_tier": "c.customer_tier",
+            "signup_month": "strftime('%Y-%m', c.created_at)",
+            "age_band": (
+                "CASE "
+                "WHEN CAST((julianday('now') - julianday(c.date_of_birth)) / 365.25 AS INTEGER) < 25 THEN '18-24' "
+                "WHEN CAST((julianday('now') - julianday(c.date_of_birth)) / 365.25 AS INTEGER) < 35 THEN '25-34' "
+                "WHEN CAST((julianday('now') - julianday(c.date_of_birth)) / 365.25 AS INTEGER) < 45 THEN '35-44' "
+                "ELSE '45+' END"
+            ),
+        },
+    },
+    "vehicles": {
+        "from_clause": "vehicles v",
+        "source_tables": ["vehicles"],
+        "aliases": {"v"},
+        "date_col": "v.commissioned_on",
+        "date_is_day_only": True,
+        "status_col": "v.status",
+        "count_label": "vehicle_count",
+        "extra_select": (
+            "ROUND(AVG(v.hourly_rate), 2) AS avg_hourly_rate, "
+            "ROUND(AVG(v.daily_rate), 2) AS avg_daily_rate"
+        ),
+        "extra_group_col": None,
+        "group_bys": {
+            "status": "v.status",
+            "vehicle_type": "v.vehicle_type",
+            "model": "v.model",
+            "hub_name": "v.hub_name",
+            "ev_vs_ice": "CASE WHEN v.vehicle_type LIKE 'EV_%' THEN 'EV' ELSE 'Non-EV (ICE)' END",
+            "rate_band": (
+                "CASE "
+                "WHEN v.hourly_rate <= 70 THEN '0-70/hr' "
+                "WHEN v.hourly_rate <= 100 THEN '71-100/hr' "
+                "WHEN v.hourly_rate <= 130 THEN '101-130/hr' "
+                "ELSE '>130/hr' END"
+            ),
+            "battery_capacity_band": (
+                "CASE "
+                "WHEN v.battery_capacity_kwh IS NULL THEN 'Non-EV' "
+                "WHEN v.battery_capacity_kwh <= 3.0 THEN '<=3.0 kWh' "
+                "WHEN v.battery_capacity_kwh <= 5.0 THEN '3.1-5.0 kWh' "
+                "ELSE '>5.0 kWh' END"
+            ),
+        },
+    },
+    "bookings": {
+        "from_clause": (
+            "bookings b "
+            "JOIN customers c ON b.customer_id = c.customer_id "
+            "JOIN vehicles v ON b.vehicle_id = v.vehicle_id"
+        ),
+        "source_tables": ["bookings", "customers", "vehicles"],
+        "aliases": {"b", "c", "v"},
+        "date_col": "b.booked_at",
+        "date_is_day_only": False,
+        "status_col": "b.booking_status",
+        "count_label": "booking_count",
+        "extra_select": None,
+        "extra_group_col": None,
+        "group_bys": {
+            "booking_status": "b.booking_status",
+            "city": _CITY_NORM_EXPR,
+            "hub_name": "v.hub_name",
+            "vehicle_type": "v.vehicle_type",
+            "vehicle_model": "v.model",
+            "customer_tier": "c.customer_tier",
+            "kyc_status": "c.kyc_status",
+            "month": "strftime('%Y-%m', b.booked_at)",
+            "policy_version": (
+                "CASE WHEN b.booked_at < '2026-06-30 18:30:00' "
+                "THEN 'v1 (RW-POL-02)' ELSE 'v2 (RW-POL-03)' END"
+            ),
+            "duration_band": (
+                "CASE "
+                "WHEN (julianday(b.scheduled_end) - julianday(b.scheduled_start)) * 24 < 6 THEN '<6h' "
+                "WHEN (julianday(b.scheduled_end) - julianday(b.scheduled_start)) * 24 <= 12 THEN '6-12h' "
+                "WHEN (julianday(b.scheduled_end) - julianday(b.scheduled_start)) * 24 <= 24 THEN '13-24h' "
+                "ELSE '>24h' END"
+            ),
+            "return_battery_band": (
+                "CASE "
+                "WHEN v.vehicle_type NOT LIKE 'EV_%' THEN 'Non-EV' "
+                "WHEN b.return_battery_pct IS NULL THEN 'Not recorded (NULL)' "
+                "WHEN b.return_battery_pct < 10 THEN '<10% (RED)' "
+                "WHEN b.return_battery_pct < 20 THEN '10-19% (AMBER)' "
+                "ELSE '>=20% (GREEN)' END"
+            ),
+        },
+    },
+    "payments": {
+        "from_clause": (
+            "payments p "
+            "JOIN bookings b ON p.booking_id = b.booking_id "
+            "JOIN customers c ON b.customer_id = c.customer_id "
+            "JOIN vehicles v ON b.vehicle_id = v.vehicle_id"
+        ),
+        "source_tables": ["payments", "bookings", "customers", "vehicles"],
+        "aliases": {"p", "b", "c", "v"},
+        "date_col": "p.paid_at",
+        "date_is_day_only": False,
+        "status_col": "p.payment_status",
+        "count_label": "transaction_count",
+        "extra_select": (
+            "ROUND(COALESCE(SUM(p.amount), 0), 2) AS amount_ex_gst_sum, "
+            "ROUND(COALESCE(SUM(p.gst_amount), 0), 2) AS gst_sum, "
+            "ROUND(COALESCE(SUM(p.amount + p.gst_amount), 0), 2) AS total_incl_gst_sum"
+        ),
+        "extra_group_col": "p.payment_status",
+        "group_bys": {
+            "payment_type": "p.payment_type",
+            "payment_status": "p.payment_status",
+            "payment_method": "p.payment_method",
+            "city": _CITY_NORM_EXPR,
+            "hub_name": "v.hub_name",
+            "vehicle_type": "v.vehicle_type",
+            "customer_tier": "c.customer_tier",
+            "month": "strftime('%Y-%m', p.paid_at)",
+            "amount_band": (
+                "CASE "
+                "WHEN p.amount < 0 THEN '<0 (Refund)' "
+                "WHEN p.amount <= 500 THEN '0-500' "
+                "WHEN p.amount <= 1000 THEN '501-1000' "
+                "ELSE '>1000' END"
+            ),
+        },
+    },
+    "damage_reports": {
+        "from_clause": (
+            "damage_reports d "
+            "JOIN bookings b ON d.booking_id = b.booking_id "
+            "JOIN customers c ON b.customer_id = c.customer_id "
+            "JOIN vehicles v ON d.vehicle_id = v.vehicle_id"
+        ),
+        "source_tables": ["damage_reports", "bookings", "customers", "vehicles"],
+        "aliases": {"d", "b", "c", "v"},
+        "date_col": "d.reported_at",
+        "date_is_day_only": False,
+        "status_col": "d.claim_status",
+        "count_label": "claim_count",
+        "extra_select": "ROUND(COALESCE(SUM(d.assessed_cost), 0), 2) AS total_assessed_cost",
+        "extra_group_col": None,
+        "group_bys": {
+            "claim_status": "d.claim_status",
+            "damage_category": "d.damage_category",
+            "severity": "d.severity",
+            "reported_by": "d.reported_by",
+            "city": _CITY_NORM_EXPR,
+            "hub_name": "v.hub_name",
+            "vehicle_type": "v.vehicle_type",
+            "month": "strftime('%Y-%m', d.reported_at)",
+            "cost_band": (
+                "CASE "
+                "WHEN d.assessed_cost <= 300 THEN '<=300' "
+                "WHEN d.assessed_cost <= 700 THEN '301-700' "
+                "WHEN d.assessed_cost <= 1500 THEN '701-1500' "
+                "ELSE '>1500' END"
+            ),
+        },
+    },
+}
+
+
+def get_operational_analytics(
+    session: SessionContext,
+    *,
+    dataset: str,
+    group_by: str,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    city_filter: str | None = None,
+    hub_filter: str | None = None,
+    status_filter: str | None = None,
+    customer_tier_filter: str | None = None,
+    vehicle_type_filter: str | None = None,
+    payment_type_filter: str | None = None,
+    payment_method_filter: str | None = None,
+    limit: int = 50,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Run an allowlisted, parameterized multi-dimension operational grouping (support agent only).
+
+    Supports grouping and filtering across ``customers``, ``vehicles``, ``bookings``,
+    ``payments``, and ``damage_reports`` by categories, normalized cities, date ranges,
+    and numeric ranges without exposing PII or allowing arbitrary SQL.
+    """
+    ctx = require_support_agent(session)
+    if not isinstance(dataset, str) or dataset.strip().lower() not in _ANALYTICS_DATASET_SPECS:
+        raise RepositoryValidationError(
+            f"Unsupported dataset {dataset!r}; expected one of {sorted(_ANALYTICS_DATASET_SPECS)}."
+        )
+    ds_name = dataset.strip().lower()
+    spec = _ANALYTICS_DATASET_SPECS[ds_name]
+
+    if not isinstance(group_by, str) or group_by.strip().lower() not in spec["group_bys"]:
+        raise RepositoryValidationError(
+            f"Unsupported group_by {group_by!r} for dataset {ds_name!r}; "
+            f"expected one of {sorted(spec['group_bys'])}."
+        )
+    gb_name = group_by.strip().lower()
+    gb_expr = spec["group_bys"][gb_name]
+
+    valid_limit = _validate_limit(limit)
+    start_utc, end_utc = _validate_date_range(date_from, date_to)
+    valid_city = _normalize_city_filter(city_filter)
+    valid_hub = _validate_hub(hub_filter)
+
+    valid_status: str | None = None
+    if status_filter is not None:
+        if not isinstance(status_filter, str) or not status_filter.strip():
+            raise RepositoryValidationError("status_filter cannot be empty.")
+        valid_status = status_filter.strip().upper()
+        allowed_statuses = _STATUS_ALLOWED_BY_DATASET[ds_name]
+        if valid_status not in allowed_statuses:
+            raise RepositoryValidationError(
+                f"Invalid status_filter {status_filter!r} for {ds_name!r}; "
+                f"expected one of {sorted(allowed_statuses)}."
+            )
+
+    def _validate_enum_opt(val: str | None, valid_set: frozenset[str], field_name: str) -> str | None:
+        if val is None:
+            return None
+        if not isinstance(val, str) or not val.strip():
+            raise RepositoryValidationError(f"{field_name} cannot be empty.")
+        norm = val.strip().upper()
+        if norm not in valid_set:
+            raise RepositoryValidationError(
+                f"Invalid {field_name} {val!r}; expected one of {sorted(valid_set)}."
+            )
+        return norm
+
+    valid_tier = _validate_enum_opt(customer_tier_filter, _VALID_TIERS, "customer_tier_filter")
+    valid_vtype = _validate_enum_opt(vehicle_type_filter, _VALID_VEHICLE_TYPES, "vehicle_type_filter")
+    valid_ptype = _validate_enum_opt(payment_type_filter, _VALID_PAYMENT_TYPES, "payment_type_filter")
+    valid_pmethod = _validate_enum_opt(payment_method_filter, _VALID_PAYMENT_METHODS, "payment_method_filter")
+
+    aliases: set[str] = spec["aliases"]
+    clauses: list[str] = []
+    params: list[Any] = []
+
+    if start_utc is not None:
+        if spec["date_is_day_only"]:
+            clauses.append(f"date({spec['date_col']}) >= date(?)")
+        else:
+            clauses.append(f"{spec['date_col']} >= ?")
+        params.append(start_utc)
+    if end_utc is not None:
+        if spec["date_is_day_only"]:
+            clauses.append(f"date({spec['date_col']}) <= date(?)")
+        else:
+            clauses.append(f"{spec['date_col']} <= ?")
+        params.append(end_utc)
+
+    if valid_city is not None:
+        if "c" not in aliases:
+            raise RepositoryValidationError(f"city_filter is not applicable to dataset {ds_name!r}.")
+        clauses.append(f"LOWER({_CITY_NORM_EXPR}) = LOWER(?)")
+        params.append(valid_city)
+    if valid_hub is not None:
+        if "v" not in aliases:
+            raise RepositoryValidationError(f"hub_filter is not applicable to dataset {ds_name!r}.")
+        clauses.append("v.hub_name = ?")
+        params.append(valid_hub)
+    if valid_status is not None:
+        clauses.append(f"{spec['status_col']} = ?")
+        params.append(valid_status)
+    if valid_tier is not None:
+        if "c" not in aliases:
+            raise RepositoryValidationError(
+                f"customer_tier_filter is not applicable to dataset {ds_name!r}."
+            )
+        clauses.append("c.customer_tier = ?")
+        params.append(valid_tier)
+    if valid_vtype is not None:
+        if "v" not in aliases:
+            raise RepositoryValidationError(
+                f"vehicle_type_filter is not applicable to dataset {ds_name!r}."
+            )
+        clauses.append("v.vehicle_type = ?")
+        params.append(valid_vtype)
+    if valid_ptype is not None:
+        if "p" not in aliases:
+            raise RepositoryValidationError(
+                f"payment_type_filter is not applicable to dataset {ds_name!r}."
+            )
+        clauses.append("p.payment_type = ?")
+        params.append(valid_ptype)
+    if valid_pmethod is not None:
+        if "p" not in aliases:
+            raise RepositoryValidationError(
+                f"payment_method_filter is not applicable to dataset {ds_name!r}."
+            )
+        clauses.append("p.payment_method = ?")
+        params.append(valid_pmethod)
+
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    count_label = spec["count_label"]
+
+    select_parts = [f"{gb_expr} AS group_key"]
+    group_parts = ["group_key"]
+    extra_group_col = spec["extra_group_col"]
+    if extra_group_col and gb_name != "payment_status":
+        select_parts.append(f"{extra_group_col} AS payment_status")
+        group_parts.append("payment_status")
+    select_parts.append(f"COUNT(*) AS {count_label}")
+    if spec["extra_select"]:
+        select_parts.append(spec["extra_select"])
+
+    order_sql = (
+        f"ORDER BY group_key ASC"
+        if gb_name in ("month", "signup_month")
+        else f"ORDER BY {count_label} DESC, group_key ASC"
+    )
+    sql = (
+        f"SELECT {', '.join(select_parts)} "
+        f"FROM {spec['from_clause']} "
+        f"{where_sql} "
+        f"GROUP BY {', '.join(group_parts)} "
+        f"{order_sql} "
+        f"LIMIT ?;"
+    )
+    params.append(valid_limit + 1)
+
+    with readonly_connection(db_path) as conn:
+        rows = execute_readonly_query(conn, sql, tuple(params))
+
+    truncated = len(rows) > valid_limit
+    groups = [{k: r[k] for k in r.keys()} for r in rows[:valid_limit]]
+    total_records_matched = sum(int(g[count_label]) for g in groups)
+
+    notes: list[str] = []
+    if gb_name == "city" or valid_city is not None:
+        notes.append(
+            "City values normalize 'Bengaluru', 'Bangalore', 'BLR', and 'bangalore ' to canonical 'Bengaluru'."
+        )
+    if ds_name == "payments":
+        notes.append(
+            "Payment rows are separated by payment_status (SUCCESS, FAILED, PENDING); failed/pending rows are not collected cash."
+        )
+    if ds_name == "damage_reports":
+        notes.append(
+            "Only CHARGED claims represent confirmed customer damage charges; OPEN/DISPUTED/WAIVED are unconfirmed."
+        )
+
+    return _build_response(
+        success=True,
+        data={
+            "dataset": ds_name,
+            "group_by": gb_name,
+            "total_matched_in_returned_groups": total_records_matched,
+            "groups": groups,
+            "notes": notes,
+        },
+        session=ctx,
+        source_tables=list(spec["source_tables"]),
+        record_count=len(groups),
+        truncated=truncated,
+        extra_metadata={
+            "time_basis": f"{spec['date_col']} (UTC)",
+            "filters": {
+                "date_from_utc": start_utc,
+                "date_to_utc": end_utc,
+                "city_filter": valid_city,
+                "hub_filter": valid_hub,
+                "status_filter": valid_status,
+                "customer_tier_filter": valid_tier,
+                "vehicle_type_filter": valid_vtype,
+                "payment_type_filter": valid_ptype,
+                "payment_method_filter": valid_pmethod,
+            },
+            "limit": valid_limit,
+        },
+    )
+
+

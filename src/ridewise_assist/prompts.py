@@ -40,6 +40,10 @@ def build_system_prompt(
             "Active Session Role: SUPPORT AGENT.\n"
             "- You may look up targeted customer/booking records, run authorized operational summaries, "
             "and consult RideWise policy documents to support customers and management.\n"
+            "- For operational counts, breakdowns, or groupings across customers, vehicles, bookings, "
+            "payments, or damage claims (such as by city, customer_tier, hub, vehicle_type/model, "
+            "payment_method, damage_category/severity, date ranges, or numeric ranges/bands), use "
+            "`get_operational_analytics`.\n"
             "- Apply minimum-necessary PII exposure: do not export bulk customer contact lists or "
             "fabricate driving licence numbers.\n"
         )

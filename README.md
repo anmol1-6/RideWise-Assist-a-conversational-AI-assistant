@@ -9,7 +9,7 @@
 - An OpenAI-compatible Chat Completions orchestrator (`gpt-6-luna` / NeoStats-configured endpoint).
 - A Streamlit conversational web interface (`app.py`) that automatically bootstraps the backend on startup.
 
-- **Deterministic Business Logic & Verification (`158` automated tests, `9,080` workflow DB sweep):** `pytest` regression suite passes `158/158`, exhaustive sweep over all `1,800` bookings + `80` damage reports passes with `0` exceptions, and live `gpt-6-luna` integration is verified end-to-end.
+- **Deterministic Business Logic & Verification (`159` automated tests, `9,080` workflow DB sweep):** `pytest` regression suite passes `159/159`, exhaustive sweep over all `1,800` bookings + `80` damage reports passes with `0` exceptions, and live `gpt-6-luna` integration is verified end-to-end.
 
 ---
 
@@ -19,7 +19,7 @@
 - **Database Layer (`src/ridewise_assist/database.py`):** Python `sqlite3` standard library opened strictly in read-only URI mode (`?mode=ro`) plus `PRAGMA query_only = ON`, schema/count validation (`customers: 200`, `vehicles: 60`, `bookings: 1800`, `payments: 3289`, `damage_reports: 80`; total `5,429`), and `PRAGMA integrity_check`.
 - **Policy Knowledge Base (`data/policies.json`, `data/policy_registry.json`, `src/ridewise_assist/policy_service.py`):** 27 self-contained chunks across 5 PDFs with multi-field BM25 ranking + domain synonym/unit normalization (no external vector DB), preserving the `RW-POL-03` Page 1 prose vs. signed Annexure 1 discrepancy (`92%` Top-1 / `100%` Top-3 doc accuracy across 25 queries).
 - **Deterministic Calculation Engine (`src/ridewise_assist/calculators.py`):** Pure Python `decimal.Decimal` calculators for rental charges (min 2h, daily cap), 18% GST, refund entitlement & reconciliation (`booked_at` UTC/IST cutoff `2026-06-30 18:30:00 UTC`), late-return fees (started-hour 1.5x billing + `GOLD` 30-min inclusive grace), EV low-battery penalties (`<10%` `RED` ₹150 + GST vs. `>=10%` `₹0`, including fractional levels like `9.99%`), security deposit eligibility vs. collected `DEPOSIT` rows, and damage claims (`CHARGED` vs. `OPEN`/`DISPUTED`/`WAIVED`).
-- **Role-Based Access Control & Scoped SQL (`src/ridewise_assist/access_control.py`, `src/ridewise_assist/repository.py`):** Frozen `SessionContext`, parameterized `?`-bound SQL queries, customer isolation via `session.customer_id`, `total_matching_count` metadata on paginated booking lookups, default phone/email masking, complete suppression of `driving_license_no` and `payments.remarks`, untrusted-data framing on `damage_reports.description`, and 6 Support-Agent-only analytics endpoints.
+- **Role-Based Access Control & Scoped SQL (`src/ridewise_assist/access_control.py`, `src/ridewise_assist/repository.py`):** Frozen `SessionContext`, parameterized `?`-bound SQL queries, customer isolation via `session.customer_id`, `total_matching_count` metadata on paginated booking lookups, default phone/email masking, complete suppression of `driving_license_no` and `payments.remarks`, untrusted-data framing on `damage_reports.description`, and 7 Support-Agent-only analytics endpoints (including `get_operational_analytics` for allowlisted multi-dimension groupings across normalized cities, date ranges, and numeric bands across all 5 tables).
 - **Business Workflows, Tool Registry & LLM Orchestration (`src/ridewise_assist/business_workflows.py`, `tool_registry.py`, `llm_service.py`, `prompts.py`, `query_router.py`):** Stdlib HTTPS Chat Completions client with retries (`429`, `5xx`, timeouts, `http.client.HTTPException`), automatic schema adaptation (`max_completion_tokens`, default `temperature`, `reasoning_effort='none'`, and empty-`length` retry), credential redaction, deterministic customer-mode stripping of internal policy doc/page fields (`_strip_internal_doc_refs`), bounded tool loop (max 3 rounds / 5 tool calls per turn), and strict JSON action-plan fallback.
 
 ---
@@ -100,7 +100,7 @@ streamlit run app.py
 # Read-only SQLite integrity & count report (5 tables, 5,429 records)
 PYTHONPATH=src RIDEWISE_DB_PATH="/path/to/ridewise.db" python3 -m ridewise_assist.database
 
-# Complete automated test suite (158 tests: mocked LLM transport + real ridewise.db)
+# Complete automated test suite (159 tests: mocked LLM transport + real ridewise.db)
 RIDEWISE_DB_PATH="/path/to/ridewise.db" python3 -m pytest -v
 ```
 
