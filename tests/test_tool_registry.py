@@ -130,7 +130,7 @@ def test_composite_calculation_workflows_real_db(agent_registry: ToolRegistry) -
     dmg = agent_registry.execute_tool("analyze_booking_damage_charge", {"report_id": "DMG0003"})
     assert dmg.success is True
     assert dmg.calculations[0]["result"]["is_confirmed_charge"] is False
-    assert dmg.payload["claims"][0]["description"]["untrusted_data"] is True
+    assert dmg.payload["data"]["claims"][0]["description"]["untrusted_data"] is True
 
     # Deposit & Rental workflows + JSON serializability (Requirement 19)
     dep = agent_registry.execute_tool("analyze_booking_deposit", {"booking_id": "B-0001"})
