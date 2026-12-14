@@ -1,0 +1,1037 @@
+{
+  "schema_version": "1.0",
+  "knowledge_base_name": "RideWise Policy Knowledge Base",
+  "documents": [
+    {
+      "document_id": "RW-POL-01",
+      "title": "Rental Agreement & Terms",
+      "version": "3.0",
+      "effective_date": "2025-01-01",
+      "scope": "Applies to all RideWise bike, scooter, and electric vehicle rentals.",
+      "source_filename": "01_Rental_Agreement_and_Terms.pdf",
+      "metadata": {
+        "page_count": 3,
+        "audience": "customer_and_agent",
+        "sha256": "5cbd5b6e0ae95a8b16f3c5e494fdfad7654f13963b600dc27b9ceafd62f74ac1",
+        "has_scanned_annexure": false
+      }
+    },
+    {
+      "document_id": "RW-POL-02",
+      "title": "Cancellation & Refund Policy (Version 1)",
+      "version": "1",
+      "effective_date": "2025-01-01",
+      "scope": "Applies to bookings made before 1 July 2026, 00:00 IST (< 2026-06-30 18:30:00 UTC), regardless of cancellation date or rental start date.",
+      "source_filename": "02_Cancellation_and_Refund_Policy_v1.pdf",
+      "metadata": {
+        "page_count": 1,
+        "audience": "customer_and_agent",
+        "sha256": "a4caf1f87ae15e674dff32721e530348461f3dd86b1474bf5a470a1bd9b71249",
+        "has_scanned_annexure": false,
+        "policy_cutoff_ist": "2026-07-01 00:00:00 IST (exclusive)",
+        "policy_cutoff_utc": "2026-06-30 18:30:00 UTC (exclusive)"
+      }
+    },
+    {
+      "document_id": "RW-POL-03",
+      "title": "Cancellation & Refund Policy (Version 2)",
+      "version": "2",
+      "effective_date": "2026-07-01",
+      "scope": "Replaces Version 1 for all bookings made on or after 1 July 2026, 00:00 IST (>= 2026-06-30 18:30:00 UTC). Bookings made earlier continue under Version 1 even if cancelled after 1 July 2026.",
+      "source_filename": "03_Cancellation_and_Refund_Policy_v2.pdf",
+      "metadata": {
+        "page_count": 2,
+        "audience": "customer_and_agent",
+        "sha256": "a0f297d14458a8549380834cc65cc98ea0567ec4eb0ee2784d5b9602fccb2b15",
+        "has_scanned_annexure": true,
+        "scanned_pages": [2],
+        "policy_cutoff_ist": "2026-07-01 00:00:00 IST (inclusive)",
+        "policy_cutoff_utc": "2026-06-30 18:30:00 UTC (inclusive)",
+        "policy_discrepancy": {
+          "exists": true,
+          "summary": "Page 1 'Why it changed' prose states Version 2 introduces a 'wider full-refund window', whereas signed Annexure 1 on Page 2 requires 48 hours or more for a 100% refund (narrower than Version 1's 24 hours or more threshold), while adding partial-refund slabs closer to pickup (75% for 12-48h, 25% for 2-12h).",
+          "authoritative_source": "Annexure 1 (Signed Approved Refund Schedule, Page 2, approved 20 June 2026)"
+        }
+      }
+    },
+    {
+      "document_id": "RW-POL-04",
+      "title": "Late Return & Damage Penalty Schedule",
+      "version": "2.1",
+      "effective_date": "2025-01-01",
+      "scope": "Sets out late return charges, model-specific late fees, customer tier grace periods, EV low-battery charging fees, and damage claim rules.",
+      "source_filename": "04_Late_Return_and_Damage_Penalty_Schedule.pdf",
+      "metadata": {
+        "page_count": 3,
+        "audience": "customer_and_agent",
+        "sha256": "218d597b9c5185d40bc5b2a7f8891429c68543341c1502c68ce11a6f77724bab",
+        "has_scanned_annexure": true,
+        "scanned_pages": [3]
+      }
+    },
+    {
+      "document_id": "RW-POL-05",
+      "title": "EV User Guide & FAQ",
+      "version": "1.4",
+      "effective_date": "2025-01-01",
+      "scope": "Operational guide, fleet specs, charging instructions, return battery bar, and emergency FAQ for EV scooters and EV bikes.",
+      "source_filename": "05_EV_User_Guide_and_FAQ.pdf",
+      "metadata": {
+        "page_count": 2,
+        "audience": "customer_and_agent",
+        "sha256": "3ca2bd886adca577a6784622529f967825df4e397f9b0a40fd98c1a8e93220cb",
+        "has_scanned_annexure": false,
+        "has_diagrams": true,
+        "diagram_pages": [1, 2]
+      }
+    }
+  ],
+  "chunks": [
+    {
+      "chunk_id": "RW-POL-01-S1",
+      "document_id": "RW-POL-01",
+      "version": "3.0",
+      "section": "1",
+      "section_title": "Eligibility and Account Rules",
+      "page": 1,
+      "category": "eligibility",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "eligibility",
+        "age",
+        "18",
+        "minimum age",
+        "driving licence",
+        "driving license",
+        "account",
+        "one account",
+        "mobile number",
+        "email"
+      ],
+      "conditions_and_exceptions": [
+        "Driving licence must be valid specifically for the class of vehicle booked.",
+        "Limit of one RideWise account per customer."
+      ],
+      "content": "Section 1 (Eligibility): 1.1 The customer must be at least 18 years old and hold a valid driving licence for the class of vehicle booked. 1.2 Each customer may hold one RideWise account, registered with a mobile number and email address."
+    },
+    {
+      "chunk_id": "RW-POL-01-S2",
+      "document_id": "RW-POL-01",
+      "version": "3.0",
+      "section": "2",
+      "section_title": "KYC Verification Statuses and Auto-Cancellation",
+      "page": 1,
+      "category": "kyc",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "kyc",
+        "kyc status",
+        "verified",
+        "pending",
+        "rejected",
+        "driving licence",
+        "identity",
+        "pickup",
+        "vehicle release",
+        "cancelled by ridewise",
+        "full refund"
+      ],
+      "conditions_and_exceptions": [
+        "PENDING customers can book in advance, but the vehicle is only released after KYC is verified.",
+        "If KYC remains PENDING at scheduled pickup time, or is REJECTED, RideWise cancels the booking and issues a 100% full refund."
+      ],
+      "structured_data": {
+        "kyc_statuses": {
+          "VERIFIED": "Book and pick up any vehicle.",
+          "PENDING": "Book in advance, but the vehicle is released only after KYC is verified.",
+          "REJECTED": "Cannot rent. Any existing booking is cancelled by RideWise."
+        }
+      },
+      "content": "Section 2 (KYC verification): 2.1 Every account goes through KYC (Know Your Customer) verification of the driving licence and identity. KYC statuses: VERIFIED — Book and pick up any vehicle; PENDING — Book in advance, but the vehicle is released only after KYC is verified; REJECTED — Cannot rent, and any existing booking is cancelled by RideWise. 2.2 If KYC is still pending at the scheduled pickup time, or is rejected, RideWise cancels the booking. A booking cancelled by RideWise is always refunded in full (see the Cancellation & Refund Policy)."
+    },
+    {
+      "chunk_id": "RW-POL-01-S3",
+      "document_id": "RW-POL-01",
+      "version": "3.0",
+      "section": "3",
+      "section_title": "Hubs, Pickup, Return and Rental Duration",
+      "page": 1,
+      "category": "hubs_and_booking_rules",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "hubs",
+        "bengaluru",
+        "bangalore",
+        "koramangala",
+        "indiranagar",
+        "jayanagar",
+        "hsr layout",
+        "electronic city",
+        "whitefield",
+        "hebbal",
+        "pickup",
+        "return",
+        "same hub",
+        "whole hours",
+        "minimum 2 hours",
+        "duration"
+      ],
+      "conditions_and_exceptions": [
+        "Vehicles must be picked up from and returned to the exact same RideWise hub.",
+        "All seven RideWise hubs are in Bengaluru.",
+        "Rentals must be booked in whole hours with a minimum duration of 2 hours."
+      ],
+      "structured_data": {
+        "hubs_bengaluru": [
+          "Koramangala",
+          "Indiranagar",
+          "Jayanagar",
+          "HSR Layout",
+          "Electronic City",
+          "Whitefield",
+          "Hebbal"
+        ],
+        "minimum_booking_hours": 2,
+        "booking_increment": "whole hours"
+      },
+      "content": "Section 3 (Hubs, pickup and return): 3.1 Vehicles are picked up from and returned to the same RideWise hub. RideWise operates seven hubs, all in Bengaluru: Koramangala, Indiranagar, Jayanagar, HSR Layout, Electronic City, Whitefield, and Hebbal. 3.2 The rental period runs from the scheduled pickup time to the scheduled return time shown in the booking. Rentals are booked in whole hours, with a minimum of 2 hours. 3.3 A return after the scheduled return time is a late return and is charged under the Late Return & Damage Penalty Schedule."
+    },
+    {
+      "chunk_id": "RW-POL-01-S4A",
+      "document_id": "RW-POL-01",
+      "version": "3.0",
+      "section": "4.1-4.2",
+      "section_title": "Rental Pricing Formula (Hourly vs Daily Rate)",
+      "page": 1,
+      "category": "pricing",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "rental charges",
+        "hourly rate",
+        "daily rate",
+        "24 hours",
+        "cheaper combination",
+        "cap",
+        "pricing",
+        "calculation",
+        "worked example"
+      ],
+      "conditions_and_exceptions": [
+        "Every full 24-hour block is charged at the daily rate.",
+        "Remaining hours are charged at the hourly rate, capped at one daily rate."
+      ],
+      "structured_data": {
+        "formula": "floor(hours / 24) * daily_rate + min((hours % 24) * hourly_rate, daily_rate)",
+        "example_page_1": {"booked_duration_hours": 4, "hourly_rate": 80, "daily_rate": 700, "rental_charge": 320}
+      },
+      "content": "Section 4 (Rental charges): 4.1 Each vehicle has an hourly rate and a daily rate (per 24 hours). The rental charge is always the cheaper combination for the booked duration: every full 24-hour block is charged at the daily rate, and the remaining hours are charged at the hourly rate, but never more than one daily rate. 4.2 Worked example (hourly rate ₹80, daily rate ₹700): 4 hours = 4 x ₹80 = ₹320 (examples continue on page 2)."
+    },
+    {
+      "chunk_id": "RW-POL-01-S4B",
+      "document_id": "RW-POL-01",
+      "version": "3.0",
+      "section": "4.2-4.4",
+      "section_title": "Rental Pricing Examples, 18% GST and Payment Rules",
+      "page": 2,
+      "category": "pricing_gst_payments",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "gst",
+        "18%",
+        "tax",
+        "proportional gst",
+        "refund gst",
+        "instalment",
+        "installment",
+        "partial payment",
+        "failed payment",
+        "never charged",
+        "daily cap",
+        "10 hours",
+        "24 hours",
+        "27 hours"
+      ],
+      "conditions_and_exceptions": [
+        "18% GST applies to rental charges, penalties, and fees (not security deposits).",
+        "When a refund is issued, GST on the refunded amount is refunded in the same proportion.",
+        "Rental payment may be split across multiple instalments before pickup.",
+        "A failed payment attempt is not a payment and is never charged."
+      ],
+      "structured_data": {
+        "gst_rate": 0.18,
+        "worked_examples_page_2": [
+          {"hours": 10, "calculation": "10 x 80 = 800, capped at one daily rate", "rental_charge": 700},
+          {"hours": 24, "calculation": "1 x 700", "rental_charge": 700},
+          {"hours": 27, "calculation": "1 x 700 + 3 x 80", "rental_charge": 940}
+        ]
+      },
+      "content": "Section 4.2 continued (hourly rate ₹80, daily rate ₹700): 10 hours = 10 x ₹80 = ₹800, capped at one daily rate = ₹700; 24 hours = 1 x ₹700 = ₹700; 27 hours = 1 x ₹700 + 3 x ₹80 = ₹940. 4.3 GST at 18% is added to rental charges, penalties and fees. When a refund is issued, the GST on the refunded amount is refunded in the same proportion. 4.4 The full rental charge is paid when the booking is made. Payment may be completed in more than one instalment before pickup. A failed payment attempt is not a payment and is never charged."
+    },
+    {
+      "chunk_id": "RW-POL-01-S5",
+      "document_id": "RW-POL-01",
+      "version": "3.0",
+      "section": "5",
+      "section_title": "Security Deposit Rules, GST Exemption and Gateway Return Visibility",
+      "page": 2,
+      "category": "security_deposit",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "security deposit",
+        "deposit",
+        "1000",
+        "500",
+        "bike",
+        "ev bike",
+        "scooter",
+        "ev scooter",
+        "24 hours",
+        "no gst",
+        "3 working days",
+        "payment gateway",
+        "not shown in payment records",
+        "unpaid penalties"
+      ],
+      "conditions_and_exceptions": [
+        "Bike / EV bike: ₹1,000 for any rental duration.",
+        "Scooter / EV scooter: ₹500 only for rentals of 24 hours or more (no deposit under 24h).",
+        "Deposits carry 0% GST (no GST).",
+        "Unpaid penalties may be recovered from the deposit.",
+        "Deposit returns are processed directly by the payment gateway and do NOT appear in RideWise booking or payment records."
+      ],
+      "structured_data": {
+        "deposits": [
+          {"vehicle_types": ["BIKE", "EV_BIKE"], "condition": "Any rental", "amount_inr": 1000, "gst": 0},
+          {"vehicle_types": ["SCOOTER", "EV_SCOOTER"], "condition": "Rentals of 24 hours or more", "amount_inr": 500, "gst": 0}
+        ],
+        "return_timeline_working_days": 3,
+        "recorded_in_ridewise_db": false
+      },
+      "content": "Section 5 (Security deposit): 5.1 A refundable security deposit may be collected when the booking is made: Bike / EV bike (any rental) = ₹1,000; Scooter / EV scooter (rentals of 24 hours or more) = ₹500. 5.2 The deposit is not a rental charge, carries no GST, and is returned to the original payment method within 3 working days of the vehicle's return. Unpaid penalties may be recovered from it. 5.3 Deposit returns are processed directly by the payment gateway and are not shown in RideWise booking or payment records."
+    },
+    {
+      "chunk_id": "RW-POL-01-S6",
+      "document_id": "RW-POL-01",
+      "version": "3.0",
+      "section": "6",
+      "section_title": "Customer Tiers Overview",
+      "page": 2,
+      "category": "customer_tiers",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "customer tier",
+        "tier",
+        "standard",
+        "silver",
+        "gold",
+        "rental history",
+        "grace period",
+        "annexure a"
+      ],
+      "conditions_and_exceptions": [
+        "Tier qualification thresholds are not numerically specified in the policy pack beyond 'based on rental history'.",
+        "Grace period rules are detailed in Annexure A of RW-POL-04."
+      ],
+      "content": "Section 6 (Customer tiers): 6.1 Customers are placed in one of three tiers (STANDARD, SILVER or GOLD) based on their rental history. Tier benefits, including any grace period on late returns, are set out in Annexure A of the Late Return & Damage Penalty Schedule."
+    },
+    {
+      "chunk_id": "RW-POL-01-S7",
+      "document_id": "RW-POL-01",
+      "version": "3.0",
+      "section": "7",
+      "section_title": "No-Shows Definition and Refund Consequence",
+      "page": 2,
+      "category": "no_show",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "no-show",
+        "no show",
+        "nsh",
+        "60 minutes",
+        "missed pickup",
+        "not refunded",
+        "no additional fee"
+      ],
+      "conditions_and_exceptions": [
+        "Applies if vehicle is not picked up within 60 minutes of scheduled pickup AND booking was not cancelled before scheduled pickup.",
+        "0% refund of rental charge; no extra no-show penalty fee."
+      ],
+      "content": "Section 7 (No-shows): 7.1 A booking is a no-show when the customer neither picks up the vehicle within 60 minutes of the scheduled pickup time nor cancels the booking before the scheduled pickup time. 7.2 The rental charge for a no-show is not refunded. No additional fee is charged for a no-show."
+    },
+    {
+      "chunk_id": "RW-POL-01-S8",
+      "document_id": "RW-POL-01",
+      "version": "3.0",
+      "section": "8",
+      "section_title": "Customer Responsibilities, Traffic Fines and Damage",
+      "page": 2,
+      "category": "customer_responsibilities",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "responsibilities",
+        "helmet",
+        "traffic laws",
+        "traffic fines",
+        "lend vehicle",
+        "damage",
+        "hub staff"
+      ],
+      "conditions_and_exceptions": [
+        "Customers may not lend the rented vehicle to anyone else.",
+        "Traffic fines during the rental period are the customer's responsibility."
+      ],
+      "content": "Section 8 (Customer responsibilities): 8.1 The customer must ride safely, follow traffic laws, wear a helmet and not lend the vehicle to anyone else. 8.2 The customer is responsible for traffic fines incurred during the rental period. 8.3 Damage found at return is assessed by hub staff and charged under the Late Return & Damage Penalty Schedule."
+    },
+    {
+      "chunk_id": "RW-POL-01-S9",
+      "document_id": "RW-POL-01",
+      "version": "3.0",
+      "section": "9",
+      "section_title": "RideWise Customer Support Contact Details and Hours",
+      "page": 3,
+      "category": "support_contact",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "contact",
+        "support",
+        "customer care",
+        "helpline",
+        "email",
+        "phone",
+        "hours",
+        "ist",
+        "support@ridewise.example",
+        "+91 80 4000 1234",
+        "7:00 am",
+        "11:00 pm"
+      ],
+      "conditions_and_exceptions": [
+        "Support hours are 7:00 AM to 11:00 PM IST daily."
+      ],
+      "structured_data": {
+        "email": "support@ridewise.example",
+        "phone": "+91 80 4000 1234",
+        "hours": "7:00 AM to 11:00 PM IST, every day"
+      },
+      "content": "Section 9 (Contact): RideWise Support: support@ridewise.example · +91 80 4000 1234 (7:00 AM to 11:00 PM IST, every day). Authorised signatory: Head of Customer Operations, RideWise Mobility Pvt. Ltd."
+    },
+    {
+      "chunk_id": "RW-POL-02-SCOPE",
+      "document_id": "RW-POL-02",
+      "version": "1",
+      "section": "Scope",
+      "section_title": "Policy Version 1 Applicability and Cutoff Date",
+      "page": 1,
+      "category": "cancellation_and_refund_v1",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "version 1",
+        "v1",
+        "scope",
+        "1 july 2026",
+        "00:00 ist",
+        "before",
+        "booking made",
+        "booked_at",
+        "policy version"
+      ],
+      "conditions_and_exceptions": [
+        "Version is determined by when the booking was made (booked_at), NOT when it was cancelled or when the rental starts.",
+        "Cutoff is 1 July 2026, 00:00 IST (equivalent to 2026-06-30 18:30:00 UTC)."
+      ],
+      "content": "Cancellation & Refund Policy Version 1 (RW-POL-02, Effective 1 January 2025) — Scope: This version applies to bookings made before 1 July 2026, 00:00 IST. Bookings made on or after that time follow Version 2 of this policy (RW-POL-03). The version is decided by when the booking was made, not by when it was cancelled or when the rental starts."
+    },
+    {
+      "chunk_id": "RW-POL-02-S1",
+      "document_id": "RW-POL-02",
+      "version": "1",
+      "section": "1",
+      "section_title": "Cancellation by the Customer (Version 1 Refund Schedule)",
+      "page": 1,
+      "category": "cancellation_and_refund_v1",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "cancellation",
+        "refund",
+        "v1",
+        "version 1",
+        "24 hours",
+        "6 hours",
+        "100%",
+        "50%",
+        "0%",
+        "no refund",
+        "gst",
+        "rental charge actually paid"
+      ],
+      "conditions_and_exceptions": [
+        "Applies only to bookings made before 1 July 2026, 00:00 IST.",
+        "Refund percentage is applied to rental charge actually paid, plus GST in the same proportion."
+      ],
+      "structured_data": {
+        "refund_schedule_v1": [
+          {"lead_time": "24 hours or more", "refund_pct": 100},
+          {"lead_time": "6 hours or more, but less than 24 hours", "refund_pct": 50},
+          {"lead_time": "Less than 6 hours", "refund_pct": 0}
+        ]
+      },
+      "content": "Section 1 (Cancellation by the customer — Version 1): 1.1 The customer can cancel a booking in the RideWise app at any time before the scheduled pickup time. Refund of rental charge: 24 hours or more before scheduled pickup = 100%; 6 hours or more, but less than 24 hours = 50%; Less than 6 hours = No refund (0%). 1.2 The refund percentage is applied to the rental charge actually paid. GST on the refunded amount is refunded in the same proportion."
+    },
+    {
+      "chunk_id": "RW-POL-02-S2-3",
+      "document_id": "RW-POL-02",
+      "version": "1",
+      "section": "2-3",
+      "section_title": "Cancellation by RideWise and No-Shows (Version 1)",
+      "page": 1,
+      "category": "cancellation_and_refund_v1",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "cancelled by ridewise",
+        "100% refund",
+        "vehicle unavailability",
+        "kyc not verified",
+        "no-show",
+        "no refund",
+        "v1"
+      ],
+      "conditions_and_exceptions": [
+        "RideWise cancellation gives 100% refund regardless of timing.",
+        "No-show receives 0% refund."
+      ],
+      "content": "Section 2 (Cancellation by RideWise — Version 1): 2.1 If RideWise cancels a booking for any reason (for example vehicle unavailability or KYC not verified), the customer receives a 100% refund, whatever the timing. Section 3 (No-shows): 3.1 A no-show (see Rental Agreement clause 7) is not a cancellation. No refund is given for a no-show."
+    },
+    {
+      "chunk_id": "RW-POL-02-S4-5",
+      "document_id": "RW-POL-02",
+      "version": "1",
+      "section": "4-5",
+      "section_title": "Refund Processing Timelines, Deposits and v1 Worked Example",
+      "page": 1,
+      "category": "cancellation_and_refund_v1",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "refund processing",
+        "3 working days",
+        "5 to 7 working days",
+        "security deposit",
+        "returned in full",
+        "example",
+        "gst",
+        "v1"
+      ],
+      "conditions_and_exceptions": [
+        "Security deposits are returned in full on cancellation and are not subject to the percentage refund schedule."
+      ],
+      "content": "Section 4 (Refund processing — Version 1): 4.1 Refunds are initiated within 3 working days of the cancellation and credited to the original payment method within 5 to 7 working days. 4.2 Security deposits are returned in full on cancellation and are not subject to this refund schedule. Section 5 (Example): Booking made 10 May 2026, 18:00 IST (Version 1 applies); scheduled pickup 20 May 2026, 09:00 IST; cancelled 19 May 2026, 21:00 IST (12 hours before pickup); rental charge paid ₹500 -> Refund = 50% of ₹500 = ₹250 (plus GST of ₹45 refunded)."
+    },
+    {
+      "chunk_id": "RW-POL-03-SCOPE",
+      "document_id": "RW-POL-03",
+      "version": "2",
+      "section": "Scope",
+      "section_title": "Policy Version 2 Applicability, Effective Date and Rationale Contradiction",
+      "page": 1,
+      "category": "cancellation_and_refund_v2",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "version 2",
+        "v2",
+        "scope",
+        "1 july 2026",
+        "00:00 ist",
+        "on or after",
+        "booked_at",
+        "policy version",
+        "why it changed",
+        "wider full-refund window",
+        "contradiction",
+        "discrepancy"
+      ],
+      "conditions_and_exceptions": [
+        "Applies ONLY to bookings made on or after 1 July 2026, 00:00 IST (>= 2026-06-30 18:30:00 UTC).",
+        "Bookings made before 1 July 2026 00:00 IST stay on Version 1 even if cancelled after 1 July 2026.",
+        "CONFLICT NOTE: Page 1 prose claims v2 introduces a 'wider full-refund window', which contradicts signed Annexure 1 on Page 2 (48h+ for 100% vs. 24h+ in v1). Signed Annexure 1 is authoritative for refund calculations."
+      ],
+      "policy_discrepancy": {
+        "exists": true,
+        "prose_claim": "Version 2 introduces a wider full-refund window and a new partial-refund slab, so that customers who cancel closer to pickup still receive part of their rental charge back.",
+        "actual_annexure_rule": "Signed Annexure 1 requires 48 hours or more for 100% refund (narrower than Version 1's 24 hours or more), while adding a 75% slab (12h to <48h) and a 25% slab (2h to <12h).",
+        "precedence": "Signed Annexure 1 (Page 2) takes precedence for actual refund thresholds."
+      },
+      "content": "Cancellation & Refund Policy Version 2 (RW-POL-03, Effective 1 July 2026, 00:00 IST) — Scope: This version replaces Version 1 for all bookings made on or after 1 July 2026, 00:00 IST. Bookings made before that time continue to follow Version 1 (RW-POL-02), even if they are cancelled after 1 July 2026. Why it changed (original explanatory prose): 'Version 2 introduces a wider full-refund window and a new partial-refund slab, so that customers who cancel closer to pickup still receive part of their rental charge back.' [DISCREPANCY FLAG: This prose contradicts the signed Annexure 1 schedule on Page 2, where the 100% full-refund threshold moved from >=24 hours in v1 to >=48 hours in v2 — a narrower full-refund window — while expanding partial-refund coverage down to 2 hours before pickup.]"
+    },
+    {
+      "chunk_id": "RW-POL-03-S1-4",
+      "document_id": "RW-POL-03",
+      "version": "2",
+      "section": "1-4",
+      "section_title": "Customer Cancellation, RideWise Cancellation, No-Shows and Refund Processing (Version 2)",
+      "page": 1,
+      "category": "cancellation_and_refund_v2",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "version 2",
+        "v2",
+        "cancellation",
+        "refund",
+        "gst",
+        "proportional",
+        "cancelled by ridewise",
+        "100%",
+        "no-show",
+        "3 working days",
+        "5 to 7 working days",
+        "security deposit"
+      ],
+      "conditions_and_exceptions": [
+        "Customer cancellation slabs are defined in scanned Annexure 1 (Page 2).",
+        "Refund percentage applies to rental charge actually paid, with proportional GST refunded.",
+        "RideWise cancellation = 100% refund; no-show = 0% refund.",
+        "Security deposits are returned in full on cancellation."
+      ],
+      "content": "Version 2 Sections 1-4: 1.1 The refund depends on how long before the scheduled pickup time the booking is cancelled; the approved refund schedule is reproduced in Annexure 1 (Page 2). 1.2 The refund percentage is applied to the rental charge actually paid; GST on the refunded amount is refunded in the same proportion. 2.1 Unchanged from Version 1: a booking cancelled by RideWise is always refunded 100%. 3.1 Unchanged from Version 1: no refund is given for a no-show. 4.1 Refunds are initiated within 3 working days of the cancellation and credited to the original payment method within 5 to 7 working days. Security deposits are returned in full on cancellation."
+    },
+    {
+      "chunk_id": "RW-POL-03-ANN1",
+      "document_id": "RW-POL-03",
+      "version": "2",
+      "section": "Annexure 1",
+      "section_title": "Approved Refund Schedule (Version 2 — Scanned Signed Copy)",
+      "page": 2,
+      "category": "cancellation_and_refund_v2",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "annexure 1",
+        "signed copy",
+        "scanned",
+        "refund schedule",
+        "version 2",
+        "v2",
+        "48 hours",
+        "12 hours",
+        "2 hours",
+        "100%",
+        "75%",
+        "25%",
+        "0%",
+        "no refund",
+        "policy committee"
+      ],
+      "conditions_and_exceptions": [
+        "Applies to bookings made on or after 1 July 2026, 00:00 IST.",
+        "Authoritative schedule per RideWise Policy Committee approval on 20 June 2026.",
+        "Note contradiction with Page 1 prose: 100% refund requires >= 48 hours (stricter than v1's >= 24 hours)."
+      ],
+      "policy_discrepancy": {
+        "exists": true,
+        "summary": "Authoritative signed Annexure 1 sets 48 hours or more for 100% refund, contradicting Page 1 prose claiming a 'wider full-refund window' compared to Version 1 (24 hours or more).",
+        "precedence": "Authoritative for all v2 refund calculations."
+      },
+      "structured_data": {
+        "approved_by": "RideWise Policy Committee",
+        "approved_on": "2026-06-20",
+        "refund_schedule_v2": [
+          {"lead_time": "48 hours or more", "refund_pct": 100},
+          {"lead_time": "12 hours or more, but less than 48 hours", "refund_pct": 75},
+          {"lead_time": "2 hours or more, but less than 12 hours", "refund_pct": 25},
+          {"lead_time": "Less than 2 hours", "refund_pct": 0}
+        ],
+        "cancelled_by_ridewise_pct": 100,
+        "no_show_pct": 0
+      },
+      "content": "Annexure 1: Approved refund schedule (signed copy, scanned image on Page 2) — Applies to bookings made on or after 1 July 2026, 00:00 IST. Cancellation before scheduled pickup -> Refund of rental charge: 48 hours or more = 100%; 12 hours or more, but less than 48 hours = 75%; 2 hours or more, but less than 12 hours = 25%; Less than 2 hours = No refund (0%). Cancelled by RideWise: 100% refund in all cases. No-show: no refund. Approved: RideWise Policy Committee, 20 June 2026 (APPROVED stamp)."
+    },
+    {
+      "chunk_id": "RW-POL-04-S1",
+      "document_id": "RW-POL-04",
+      "version": "2.1",
+      "section": "1.1-1.4",
+      "section_title": "Late Return Fee Formula, Started-Hour Rounding and Grace Period Rule",
+      "page": 1,
+      "category": "late_return_penalties",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "late return",
+        "late fee",
+        "1.5x",
+        "1.5 times",
+        "hourly rate",
+        "part of an hour",
+        "started hour",
+        "rounding",
+        "grace period",
+        "gst",
+        "18%",
+        "5 minutes",
+        "59 minutes",
+        "1 hour 1 minute"
+      ],
+      "conditions_and_exceptions": [
+        "Every started late hour (or part of an hour) is rounded UP to the next full hour and charged at 1.5x the vehicle's hourly rate.",
+        "All penalties attract 18% GST.",
+        "If a return exceeds a tier's grace period, the grace period does NOT reduce lateness: the full lateness from minute 1 is charged."
+      ],
+      "structured_data": {
+        "multiplier": 1.5,
+        "penalty_gst_rate": 0.18,
+        "examples_hourly_100_no_grace": [
+          {"late_by": "5 minutes", "hours_charged": 1, "late_fee_ex_gst": 150},
+          {"late_by": "59 minutes", "hours_charged": 1, "late_fee_ex_gst": 150},
+          {"late_by": "1 hour 1 minute", "hours_charged": 2, "late_fee_ex_gst": 300},
+          {"late_by": "3 hours", "hours_charged": 3, "late_fee_ex_gst": 450},
+          {"late_by": "3 hours 15 minutes", "hours_charged": 4, "late_fee_ex_gst": 600}
+        ]
+      },
+      "content": "Late Return & Damage Penalty Schedule (RW-POL-04, Version 2.1, Effective 1 January 2025): All penalties attract GST at 18%. Section 1 (Late return fee): 1.1 Lateness is measured from the scheduled return time to the actual return time. 1.2 Each late hour, or part of an hour, is charged at 1.5 times the vehicle's hourly rate (e.g., 20 minutes late counts as 1 hour; 1 hour 10 minutes late counts as 2 hours). 1.3 Customers in some tiers receive a grace period listed in Annexure A; if a return is later than the grace period, the grace period does not reduce the lateness—the full lateness is charged as in clause 1.2. 1.4 Examples (hourly rate ₹100, no grace period): 5 min = 1 hr (₹150); 59 min = 1 hr (₹150); 1 hr 1 min = 2 hr (₹300); 3 hr = 3 hr (₹450); 3 hr 15 min = 4 hr (₹600)."
+    },
+    {
+      "chunk_id": "RW-POL-04-S1-5A",
+      "document_id": "RW-POL-04",
+      "version": "2.1",
+      "section": "1.5 (Part 1)",
+      "section_title": "Model-Specific Hourly Rates and Late Fees (Bikes, Scooters, Ather 450X)",
+      "page": 1,
+      "category": "model_late_rates",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "vehicle model",
+        "hourly rate",
+        "late fee per hour",
+        "royal enfield classic 350",
+        "honda cb350",
+        "ktm duke 200",
+        "bajaj pulsar ns200",
+        "yamaha fz-s",
+        "tvs apache rtr 160",
+        "honda activa 6g",
+        "suzuki access 125",
+        "tvs jupiter",
+        "yamaha fascino 125",
+        "honda dio",
+        "ather 450x"
+      ],
+      "conditions_and_exceptions": [
+        "Late fee per late hour equals 1.5 x hourly rate (excluding 18% GST). Table continues on page 2."
+      ],
+      "structured_data": {
+        "models_page_1": [
+          {"model": "Royal Enfield Classic 350", "type": "Bike", "hourly_rate": 120, "late_fee_per_hour": 180.0},
+          {"model": "Honda CB350", "type": "Bike", "hourly_rate": 130, "late_fee_per_hour": 195.0},
+          {"model": "KTM Duke 200", "type": "Bike", "hourly_rate": 140, "late_fee_per_hour": 210.0},
+          {"model": "Bajaj Pulsar NS200", "type": "Bike", "hourly_rate": 100, "late_fee_per_hour": 150.0},
+          {"model": "Yamaha FZ-S", "type": "Bike", "hourly_rate": 90, "late_fee_per_hour": 135.0},
+          {"model": "TVS Apache RTR 160", "type": "Bike", "hourly_rate": 85, "late_fee_per_hour": 127.5},
+          {"model": "Honda Activa 6G", "type": "Scooter", "hourly_rate": 60, "late_fee_per_hour": 90.0},
+          {"model": "Suzuki Access 125", "type": "Scooter", "hourly_rate": 60, "late_fee_per_hour": 90.0},
+          {"model": "TVS Jupiter", "type": "Scooter", "hourly_rate": 55, "late_fee_per_hour": 82.5},
+          {"model": "Yamaha Fascino 125", "type": "Scooter", "hourly_rate": 55, "late_fee_per_hour": 82.5},
+          {"model": "Honda Dio", "type": "Scooter", "hourly_rate": 55, "late_fee_per_hour": 82.5},
+          {"model": "Ather 450X", "type": "EV scooter", "hourly_rate": 80, "late_fee_per_hour": 120.0}
+        ]
+      },
+      "content": "Section 1.5 (Late fee per hour by vehicle model — Page 1): Royal Enfield Classic 350 (Bike): ₹120/hr, ₹180/late hr; Honda CB350 (Bike): ₹130/hr, ₹195/late hr; KTM Duke 200 (Bike): ₹140/hr, ₹210/late hr; Bajaj Pulsar NS200 (Bike): ₹100/hr, ₹150/late hr; Yamaha FZ-S (Bike): ₹90/hr, ₹135/late hr; TVS Apache RTR 160 (Bike): ₹85/hr, ₹127.50/late hr; Honda Activa 6G (Scooter): ₹60/hr, ₹90/late hr; Suzuki Access 125 (Scooter): ₹60/hr, ₹90/late hr; TVS Jupiter (Scooter): ₹55/hr, ₹82.50/late hr; Yamaha Fascino 125 (Scooter): ₹55/hr, ₹82.50/late hr; Honda Dio (Scooter): ₹55/hr, ₹82.50/late hr; Ather 450X (EV scooter): ₹80/hr, ₹120/late hr."
+    },
+    {
+      "chunk_id": "RW-POL-04-S1-5B",
+      "document_id": "RW-POL-04",
+      "version": "2.1",
+      "section": "1.5 (Part 2)",
+      "section_title": "Model-Specific Hourly Rates and Late Fees (EV Scooters and EV Bikes)",
+      "page": 2,
+      "category": "model_late_rates",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "vehicle model",
+        "hourly rate",
+        "late fee per hour",
+        "ola s1 pro",
+        "tvs iqube",
+        "bajaj chetak",
+        "revolt rv400",
+        "ultraviolette f77",
+        "oben rorr"
+      ],
+      "conditions_and_exceptions": [
+        "Late fee per late hour equals 1.5 x hourly rate (excluding 18% GST)."
+      ],
+      "structured_data": {
+        "models_page_2": [
+          {"model": "Ola S1 Pro", "type": "EV scooter", "hourly_rate": 75, "late_fee_per_hour": 112.5},
+          {"model": "TVS iQube", "type": "EV scooter", "hourly_rate": 70, "late_fee_per_hour": 105.0},
+          {"model": "Bajaj Chetak", "type": "EV scooter", "hourly_rate": 70, "late_fee_per_hour": 105.0},
+          {"model": "Revolt RV400", "type": "EV bike", "hourly_rate": 90, "late_fee_per_hour": 135.0},
+          {"model": "Ultraviolette F77", "type": "EV bike", "hourly_rate": 200, "late_fee_per_hour": 300.0},
+          {"model": "Oben Rorr", "type": "EV bike", "hourly_rate": 100, "late_fee_per_hour": 150.0}
+        ]
+      },
+      "content": "Section 1.5 (Late fee per hour by vehicle model — Page 2): Ola S1 Pro (EV scooter): ₹75/hr, ₹112.50/late hr; TVS iQube (EV scooter): ₹70/hr, ₹105/late hr; Bajaj Chetak (EV scooter): ₹70/hr, ₹105/late hr; Revolt RV400 (EV bike): ₹90/hr, ₹135/late hr; Ultraviolette F77 (EV bike): ₹200/hr, ₹300/late hr; Oben Rorr (EV bike): ₹100/hr, ₹150/late hr."
+    },
+    {
+      "chunk_id": "RW-POL-04-S2",
+      "document_id": "RW-POL-04",
+      "version": "2.1",
+      "section": "2",
+      "section_title": "EV Low-Battery Charging Fee",
+      "page": 2,
+      "category": "ev_battery_penalty",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "low battery",
+        "battery level",
+        "below 10%",
+        "10% or above",
+        "150",
+        "flat fee",
+        "ev scooter",
+        "ev bike",
+        "charging fee",
+        "separate from late return"
+      ],
+      "conditions_and_exceptions": [
+        "Fee applies strictly below 10% (< 10%); 10% or above incurs no fee.",
+        "Attracts 18% GST like all penalties.",
+        "Applies in addition to any late return fee on the same rental."
+      ],
+      "structured_data": {
+        "threshold_pct_exclusive": 10,
+        "fee_below_threshold_inr": 150,
+        "fee_at_or_above_threshold_inr": 0
+      },
+      "content": "Section 2 (EV low-battery charging fee): Battery level at return (EV scooter, EV bike): Below 10% = ₹150 flat fee per rental (plus 18% GST); 10% or above = No fee. 2.1 This fee is in addition to any late return fee on the same rental."
+    },
+    {
+      "chunk_id": "RW-POL-04-S3",
+      "document_id": "RW-POL-04",
+      "version": "2.1",
+      "section": "3",
+      "section_title": "Damage Claims, Claim Statuses and Lost Keys",
+      "page": 2,
+      "category": "damage_claims",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "damage",
+        "damage report",
+        "claim status",
+        "open",
+        "charged",
+        "disputed",
+        "waived",
+        "assessed cost",
+        "lost key",
+        "lost keys",
+        "replacement cost",
+        "hub staff"
+      ],
+      "conditions_and_exceptions": [
+        "OPEN and DISPUTED claims are NOT confirmed customer charges until resolved.",
+        "WAIVED claims are not charged.",
+        "Lost keys are treated as damage and charged at the cost of replacement (no fixed flat rupee rate in policy)."
+      ],
+      "structured_data": {
+        "claim_statuses": {
+          "OPEN": {"meaning": "Damage reported; assessment or review in progress", "customer_charged": "Not yet"},
+          "CHARGED": {"meaning": "Assessed cost confirmed and charged", "customer_charged": "Yes, the assessed cost"},
+          "DISPUTED": {"meaning": "Customer has disputed the claim; under review", "customer_charged": "Not until resolved"},
+          "WAIVED": {"meaning": "RideWise has decided not to charge", "customer_charged": "No"}
+        }
+      },
+      "content": "Section 3 (Damage): 3.1 Damage found at return is recorded in a damage report by the customer or by hub staff, and the repair cost is assessed by the hub. Claim statuses: OPEN — Damage reported, assessment or review in progress (Customer charged: Not yet); CHARGED — Assessed cost confirmed and charged (Customer charged: Yes, the assessed cost); DISPUTED — Customer has disputed the claim, under review (Customer charged: Not until resolved); WAIVED — RideWise has decided not to charge (Customer charged: No). 3.2 Lost keys are treated as damage and charged at the cost of replacement."
+    },
+    {
+      "chunk_id": "RW-POL-04-ANNA",
+      "document_id": "RW-POL-04",
+      "version": "2.1",
+      "section": "Annexure A",
+      "section_title": "Tier Benefits and Late Return Grace Periods (Scanned Signed Copy)",
+      "page": 3,
+      "category": "tier_grace_periods",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "annexure a",
+        "tier benefits",
+        "grace period",
+        "standard",
+        "silver",
+        "gold",
+        "30 minutes",
+        "up to and including 30 min",
+        "more than 30 minutes",
+        "first minute",
+        "scanned"
+      ],
+      "conditions_and_exceptions": [
+        "STANDARD and SILVER tiers have NO grace period.",
+        "GOLD grace period is 30 minutes INCLUSIVE (<= 30 minutes late: ₹0 late fee).",
+        "If a GOLD return is MORE than 30 minutes late (> 30 minutes), full lateness is charged from the FIRST minute, just like STANDARD and SILVER."
+      ],
+      "structured_data": {
+        "approved_by": "RideWise Policy Committee",
+        "approved_on": "2024-12-15",
+        "grace_periods_minutes": {
+          "STANDARD": 0,
+          "SILVER": 0,
+          "GOLD": 30
+        },
+        "gold_inclusive": true,
+        "gold_exceeded_rule": "Full lateness charged from the first minute"
+      },
+      "content": "Annexure A: Tier benefits (Late return grace period by customer tier — scanned signed copy on Page 3): STANDARD = None; SILVER = None; GOLD = 30 minutes (up to and including 30 min). A GOLD return up to 30 minutes late: no late fee. A GOLD return more than 30 minutes late: the full lateness is charged from the first minute, as for other tiers. Approved: RideWise Policy Committee, 15 December 2024 (APPROVED stamp)."
+    },
+    {
+      "chunk_id": "RW-POL-05-S1",
+      "document_id": "RW-POL-05",
+      "version": "1.4",
+      "section": "1",
+      "section_title": "Electric Fleet Specifications, Battery Capacity, Range and Home Charging Times",
+      "page": 1,
+      "category": "ev_fleet_specs",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "electric fleet",
+        "ev",
+        "range",
+        "battery capacity",
+        "kwh",
+        "full charge",
+        "home socket",
+        "ather 450x",
+        "ola s1 pro",
+        "tvs iqube",
+        "bajaj chetak",
+        "revolt rv400",
+        "oben rorr",
+        "ultraviolette f77"
+      ],
+      "conditions_and_exceptions": [
+        "Typical city range assumes a full battery; actual range depends on speed, load, riding mode, and traffic."
+      ],
+      "structured_data": {
+        "ev_fleet": [
+          {"model": "Ather 450X", "type": "EV scooter", "battery_kwh": 3.7, "typical_range_km": 105, "full_charge_home": "5 h 40 min"},
+          {"model": "Ola S1 Pro", "type": "EV scooter", "battery_kwh": 4.0, "typical_range_km": 115, "full_charge_home": "6 h 30 min"},
+          {"model": "TVS iQube", "type": "EV scooter", "battery_kwh": 3.4, "typical_range_km": 95, "full_charge_home": "4 h 30 min"},
+          {"model": "Bajaj Chetak", "type": "EV scooter", "battery_kwh": 3.2, "typical_range_km": 100, "full_charge_home": "4 h 50 min"},
+          {"model": "Revolt RV400", "type": "EV bike", "battery_kwh": 3.24, "typical_range_km": 100, "full_charge_home": "4 h 30 min"},
+          {"model": "Oben Rorr", "type": "EV bike", "battery_kwh": 4.4, "typical_range_km": 130, "full_charge_home": "2 h (fast)"},
+          {"model": "Ultraviolette F77", "type": "EV bike", "battery_kwh": 7.1, "typical_range_km": 180, "full_charge_home": "5 h"}
+        ]
+      },
+      "content": "EV User Guide & FAQ (RW-POL-05, Version 1.4) Section 1 (Our electric fleet): Ather 450X (EV scooter, 3.7 kWh, 105 km typical range, 5 h 40 min home charge); Ola S1 Pro (EV scooter, 4.0 kWh, 115 km, 6 h 30 min); TVS iQube (EV scooter, 3.4 kWh, 95 km, 4 h 30 min); Bajaj Chetak (EV scooter, 3.2 kWh, 100 km, 4 h 50 min); Revolt RV400 (EV bike, 3.24 kWh, 100 km, 4 h 30 min); Oben Rorr (EV bike, 4.4 kWh, 130 km, 2 h fast); Ultraviolette F77 (EV bike, 7.1 kWh, 180 km, 5 h). *Typical city range on a full battery; actual range depends on speed, load, riding mode and traffic."
+    },
+    {
+      "chunk_id": "RW-POL-05-S2-4",
+      "document_id": "RW-POL-05",
+      "version": "1.4",
+      "section": "2-4 & Figure 1",
+      "section_title": "EV Pickup Charge, Eco Mode, Charging Steps (Figure 1) and Return",
+      "page": 1,
+      "category": "ev_charging_guide",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "before you ride",
+        "80%",
+        "minimum charge",
+        "eco mode",
+        "charging",
+        "free charging",
+        "ridewise hub",
+        "approved charger",
+        "figure 1",
+        "steps",
+        "cable",
+        "green light",
+        "stow under seat",
+        "same hub"
+      ],
+      "conditions_and_exceptions": [
+        "Every EV leaves the hub with at least 80% charge.",
+        "Charging at any RideWise hub is free.",
+        "EV must be returned to the same hub where it was picked up."
+      ],
+      "structured_data": {
+        "minimum_pickup_charge_pct": 80,
+        "figure_1_charging_steps": [
+          "1. Park at a RideWise hub or approved charger",
+          "2. Switch off the vehicle",
+          "3. Connect the RideWise charging cable",
+          "4. Wait for the green light on the dashboard",
+          "5. Unplug and stow the cable under the seat"
+        ]
+      },
+      "content": "Section 2 (Before you ride): 2.1 Check the battery level on the dashboard at pickup; every EV leaves the hub with at least 80% charge. 2.2 Plan your trip so that you return with enough charge; riding in Eco mode gives the longest range. Section 3 (Charging): 3.1 You may charge at any RideWise hub or an approved public charger. Charging at a RideWise hub is free. Figure 1 (How to charge a RideWise EV): Step 1 Park at a RideWise hub or approved charger -> Step 2 Switch off the vehicle -> Step 3 Connect the RideWise charging cable -> Step 4 Wait for the green light on the dashboard -> Step 5 Unplug and stow the cable under the seat. Section 4 (Returning the vehicle): 4.1 Return the EV to the same hub you picked it up from, with the battery level thresholds (Figure 2, Page 2) in mind."
+    },
+    {
+      "chunk_id": "RW-POL-05-FIG2",
+      "document_id": "RW-POL-05",
+      "version": "1.4",
+      "section": "Figure 2",
+      "section_title": "Battery Level at Return Zones (Red / Amber / Green Diagram)",
+      "page": 2,
+      "category": "ev_battery_return_zones",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "figure 2",
+        "battery level at return",
+        "red",
+        "amber",
+        "green",
+        "below 10%",
+        "exactly 10%",
+        "10% - 19%",
+        "20% and above",
+        "150",
+        "no fee",
+        "ideal return level"
+      ],
+      "conditions_and_exceptions": [
+        "RED (below 10%): ₹150 low-battery charging fee applies.",
+        "AMBER (10% to 19%): No fee, but please charge before your next trip.",
+        "GREEN (20% and above): Ideal return level.",
+        "Exactly 10% is NOT below 10%, so NO fee is charged."
+      ],
+      "structured_data": {
+        "battery_zones": {
+          "RED": {"range": "< 10%", "fee_inr": 150, "note": "Low-battery charging fee applies"},
+          "AMBER": {"range": "10% - 19%", "fee_inr": 0, "note": "No fee, but please charge before your next trip"},
+          "GREEN": {"range": ">= 20%", "fee_inr": 0, "note": "Ideal return level"}
+        },
+        "boundary_10_pct_fee": 0
+      },
+      "content": "Figure 2 (Battery level at return and the charging fee — Page 2 diagram): RED (below 10%): ₹150 low-battery charging fee applies. AMBER (10% - 19%): no fee, but please charge before your next trip. GREEN (20% and above): ideal return level. Important boundary rule: Exactly 10% is not below 10%, so no fee is charged."
+    },
+    {
+      "chunk_id": "RW-POL-05-S5",
+      "document_id": "RW-POL-05",
+      "version": "1.4",
+      "section": "5",
+      "section_title": "EV Frequently Asked Questions, Home Charging Safety and Emergency Breakdown",
+      "page": 2,
+      "category": "ev_faq_safety_emergency",
+      "audience": "public_customer_and_agent",
+      "keywords": [
+        "faq",
+        "battery runs out",
+        "breakdown",
+        "towing",
+        "recovery charge",
+        "home charging",
+        "15 a socket",
+        "earthed",
+        "charging port",
+        "cable damage",
+        "battery warning light",
+        "battery compartment",
+        "+91 80 4000 1234",
+        "separate from late return"
+      ],
+      "conditions_and_exceptions": [
+        "Towing is free only if the vehicle had a fault; otherwise a recovery charge may apply (exact recovery rupee amount is not specified in the document).",
+        "Home charging is allowed ONLY with the supplied RideWise cable under the seat and a properly earthed 15 A socket.",
+        "Low-battery fee and late-return fee are separate; both apply if both conditions occur.",
+        "Never open the battery compartment if a battery warning light appears."
+      ],
+      "content": "Section 5 (Frequently asked questions): Q. What happens if the battery runs out during my trip? Stop in a safe place and call RideWise Support on +91 80 4000 1234. A team from the nearest hub will bring a charged vehicle or tow the EV. Towing is free if the vehicle had a fault; otherwise a recovery charge may apply. Q. Can I charge the EV at home? Yes. Use only the RideWise charging cable supplied under the seat, with a properly earthed 15 A socket. Q. What if I return the EV with less than 10% battery? A flat low-battery charging fee applies, as set out in the Late Return & Damage Penalty Schedule. Q. Does a low-battery return also count as a late return? No. They are separate. If the EV is both late and below 10%, both fees apply. Q. Who pays for damage to the charging port or cable? Damage is assessed by hub staff and handled under the damage section of the Penalty Schedule. Q. My dashboard shows a battery warning light. What should I do? Stop riding, switch off the vehicle and call RideWise Support. Do not try to open the battery compartment."
+    }
+  ]
+}

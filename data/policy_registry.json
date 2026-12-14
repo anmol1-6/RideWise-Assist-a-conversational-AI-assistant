@@ -1,0 +1,58 @@
+{
+  "registry_version": "1.0",
+  "knowledge_base_path": "data/policies.json",
+  "total_documents": 5,
+  "total_chunks": 27,
+  "documents": [
+    {
+      "document_id": "RW-POL-01",
+      "title": "Rental Agreement & Terms",
+      "version": "3.0",
+      "effective_date": "2025-01-01",
+      "source_filename": "01_Rental_Agreement_and_Terms.pdf",
+      "sha256": "5cbd5b6e0ae95a8b16f3c5e494fdfad7654f13963b600dc27b9ceafd62f74ac1",
+      "page_count": 3,
+      "indexed_chunks": 10
+    },
+    {
+      "document_id": "RW-POL-02",
+      "title": "Cancellation & Refund Policy (Version 1)",
+      "version": "1",
+      "effective_date": "2025-01-01",
+      "source_filename": "02_Cancellation_and_Refund_Policy_v1.pdf",
+      "sha256": "a4caf1f87ae15e674dff32721e530348461f3dd86b1474bf5a470a1bd9b71249",
+      "page_count": 1,
+      "indexed_chunks": 4
+    },
+    {
+      "document_id": "RW-POL-03",
+      "title": "Cancellation & Refund Policy (Version 2)",
+      "version": "2",
+      "effective_date": "2026-07-01",
+      "source_filename": "03_Cancellation_and_Refund_Policy_v2.pdf",
+      "sha256": "a0f297d14458a8549380834cc65cc98ea0567ec4eb0ee2784d5b9602fccb2b15",
+      "page_count": 2,
+      "indexed_chunks": 3
+    },
+    {
+      "document_id": "RW-POL-04",
+      "title": "Late Return & Damage Penalty Schedule",
+      "version": "2.1",
+      "effective_date": "2025-01-01",
+      "source_filename": "04_Late_Return_and_Damage_Penalty_Schedule.pdf",
+      "sha256": "218d597b9c5185d40bc5b2a7f8891429c68543341c1502c68ce11a6f77724bab",
+      "page_count": 3,
+      "indexed_chunks": 6
+    },
+    {
+      "document_id": "RW-POL-05",
+      "title": "EV User Guide & FAQ",
+      "version": "1.4",
+      "effective_date": "2025-01-01",
+      "source_filename": "05_EV_User_Guide_and_FAQ.pdf",
+      "sha256": "3ca2bd886adca577a6784622529f967825df4e397f9b0a40fd98c1a8e93220cb",
+      "page_count": 2,
+      "indexed_chunks": 4
+    }
+  ]
+}
