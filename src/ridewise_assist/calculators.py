@@ -264,7 +264,7 @@ class LateReturnFeeResult:
 
 @dataclass(frozen=True)
 class LowBatteryFeeResult:
-    return_battery_pct: int | None
+    return_battery_pct: Decimal | int | None
     is_ev: bool
     battery_zone: str
     fee_applies: bool
@@ -858,7 +858,7 @@ def calculate_late_return_fee(
 
 
 def calculate_low_battery_fee(
-    return_battery_pct: int | None,
+    return_battery_pct: Decimal | int | float | str | None,
     is_ev: bool,
 ) -> LowBatteryFeeResult:
     """Calculate EV low-battery return penalty (RW-POL-04 §2, RW-POL-05 Figure 2)."""
@@ -887,37 +887,38 @@ def calculate_low_battery_fee(
         raise CalculationError(
             "Missing 'return_battery_pct' for EV vehicle; missing battery level cannot be treated as zero."
         )
-    pct = _to_whole_int(return_battery_pct, "return_battery_pct")
-    if pct < 0 or pct > 100:
+    pct_dec = _to_decimal(return_battery_pct, "return_battery_pct")
+    if pct_dec < Decimal("0") or pct_dec > Decimal("100"):
         raise CalculationError(
-            f"'return_battery_pct' must be between 0 and 100 inclusive; got {pct}."
+            f"'return_battery_pct' must be between 0 and 100 inclusive; got {pct_dec}."
         )
+    pct_val: Decimal | int = int(pct_dec) if pct_dec == int(pct_dec) else pct_dec
 
-    if pct < LOW_BATTERY_THRESHOLD_PCT:
+    if pct_dec < LOW_BATTERY_THRESHOLD_PCT:
         zone = "RED"
         fee_applies = True
         base_fee = LOW_BATTERY_FLAT_FEE
         explanation = (
-            f"EV returned at {pct}% (< 10%, RED zone): ₹150.00 flat low-battery fee "
+            f"EV returned at {pct_val}% (< 10%, RED zone): ₹150.00 flat low-battery fee "
             "+ 18% GST applies, independent of any late-return fee."
         )
-    elif pct <= 19:
+    elif pct_dec < Decimal("20"):
         zone = "AMBER"
         fee_applies = False
         base_fee = Decimal("0.00")
         explanation = (
-            f"EV returned at {pct}% (10%-19%, AMBER zone): no fee charged "
+            f"EV returned at {pct_val}% (10%-19%, AMBER zone): no fee charged "
             "(exactly 10% is not below 10%)."
         )
     else:
         zone = "GREEN"
         fee_applies = False
         base_fee = Decimal("0.00")
-        explanation = f"EV returned at {pct}% (>= 20%, GREEN zone): ideal return level, no fee."
+        explanation = f"EV returned at {pct_val}% (>= 20%, GREEN zone): ideal return level, no fee."
 
     gst = calculate_gst(base_fee)
     return LowBatteryFeeResult(
-        return_battery_pct=pct,
+        return_battery_pct=pct_val,
         is_ev=True,
         battery_zone=zone,
         fee_applies=fee_applies,

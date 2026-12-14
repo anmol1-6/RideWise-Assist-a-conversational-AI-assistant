@@ -1,9 +1,24 @@
 # RideWise Assist
 
-**RideWise Assist** is a hackathon MVP/prototype conversational AI assistant designed to answer questions from RideWise customers and support agents using RideWise's operational SQLite database (`ridewise.db`) and five policy documents.
+**RideWise Assist** is a hackathon MVP/prototype conversational AI assistant for **RideWise Mobility Pvt. Ltd.** (a Bengaluru bike, scooter, and EV two-wheeler rental business). It answers questions from customers and support agents by combining:
 
-> **Current Stage:** Task 7 — Streamlit Chat Interface Implemented.  
-> The full local stack (read-only SQLite, policy retrieval, Decimal calculators, RBAC, NeoStats query orchestrator, and Streamlit Chat UI) is implemented and verified with 144 automated tests (mocked LLM). Live NeoStats inference awaits event credentials.
+- Read-only operational records in SQLite (`ridewise.db`, 5 tables, 5,429 records).
+- Five company policy documents (`RW-POL-01` through `RW-POL-05`, including scanned annexures/diagrams) indexed in `data/policies.json`.
+- A deterministic `Decimal` financial calculation engine (`ROUND_HALF_UP`).
+- Backend-enforced role-based access control (`Customer` vs. `Demo Support Agent`).
+- An OpenAI-compatible Chat Completions orchestrator (`gpt-6-luna` / NeoStats-configured endpoint).
+- A Streamlit conversational web interface (`app.py`) that automatically bootstraps the backend on startup.
+
+---
+
+## Architecture & Technology Stack
+
+- **Frontend (`app.py`, `src/ridewise_assist/ui/`):** Minimal Streamlit UI (`streamlit>=1.35.0`) with Demo Mode role selection, automatic cached backend warmup (`bootstrap_backend()`), bounded conversation history (`<= 10` messages), role-filtered evidence panels (Customers do not see internal `RW-POL-XX` doc IDs, section/page citations, or database `Sources`; Support Agents see full citations and calculation breakdowns).
+- **Database Layer (`src/ridewise_assist/database.py`):** Python `sqlite3` standard library opened strictly in read-only URI mode (`?mode=ro`) plus `PRAGMA query_only = ON`, schema/count validation (`customers: 200`, `vehicles: 60`, `bookings: 1800`, `payments: 3289`, `damage_reports: 80`; total `5,429`), and `PRAGMA integrity_check`.
+- **Policy Knowledge Base (`data/policies.json`, `data/policy_registry.json`, `src/ridewise_assist/policy_service.py`):** 27 self-contained chunks across 5 PDFs with multi-field BM25 ranking + domain synonym/unit normalization (no external vector DB), preserving the `RW-POL-03` Page 1 prose vs. signed Annexure 1 discrepancy.
+- **Deterministic Calculation Engine (`src/ridewise_assist/calculators.py`):** Pure Python `decimal.Decimal` calculators for rental charges (min 2h, daily cap), 18% GST, refund entitlement & reconciliation (`booked_at` UTC/IST cutoff `2026-06-30 18:30:00 UTC`), late-return fees (started-hour 1.5x billing + `GOLD` 30-min inclusive grace), EV low-battery penalties (`<10%` `RED` ₹150 + GST vs. `>=10%` `₹0`), security deposit eligibility vs. collected `DEPOSIT` rows, and damage claims (`CHARGED` vs. `OPEN`/`DISPUTED`/`WAIVED`).
+- **Role-Based Access Control & Scoped SQL (`src/ridewise_assist/access_control.py`, `src/ridewise_assist/repository.py`):** Frozen `SessionContext`, parameterized `?`-bound SQL queries, customer isolation via `session.customer_id`, default phone/email masking, complete suppression of `driving_license_no` and `payments.remarks`, untrusted-data framing on `damage_reports.description`, and 6 Support-Agent-only analytics endpoints.
+- **Business Workflows, Tool Registry & LLM Orchestration (`src/ridewise_assist/business_workflows.py`, `tool_registry.py`, `llm_service.py`, `prompts.py`, `query_router.py`):** Stdlib HTTPS Chat Completions client with retries (`429`, `5xx`, timeouts, `http.client.HTTPException`), automatic schema adaptation (`max_completion_tokens`, default `temperature`, `reasoning_effort='none'`), credential redaction, bounded tool loop (max 3 rounds / 5 tool calls per turn), and strict JSON action-plan fallback.
 
 ---
 
@@ -11,142 +26,86 @@
 
 ```text
 .
-├── app.py                     # Streamlit chat interface entry point (`streamlit run app.py`)
+├── app.py                        # Streamlit entry point (auto-loads .env & starts backend)
 ├── data/
-│   ├── policies.json        # Structured policy chunks (5 PDFs + scanned annexures)
-│   └── policy_registry.json # Document manifest with SHA-256 checksums & chunk counts
-├── src/
-│   └── ridewise_assist/
-│       ├── __init__.py
-│       ├── access_control.py     # Immutable role/session context & RBAC checks (evaluation-scoped)
-│       ├── business_workflows.py # Controlled DB-backed financial calculation workflows
-│       ├── calculators.py        # Deterministic Decimal rental, GST, refund, penalty & deposit math
-│       ├── config.py             # DB & NeoStats LLM env variable configuration
-│       ├── database.py           # Read-only SQLite access, schema/count/integrity checks
-│       ├── llm_service.py        # NeoStats OpenAI-compatible HTTP client with retries & redaction
-│       ├── policy_service.py     # Multi-field BM25 policy loader & search engine
-│       ├── prompts.py            # Role-aware system prompt & anti-injection instructions
-│       ├── query_router.py       # Bounded tool-calling orchestrator & strict JSON fallback
-│       ├── repository.py         # Parameterized role-scoped customer/agent SQL retrieval
-│       ├── tool_registry.py      # Role-filtered tool schemas & strict argument validation
-│       └── ui/
-│           ├── __init__.py
-│           ├── components.py     # Minimal Streamlit chat, role & evidence UI components
-│           └── session_state.py  # Session initialization, reset & backend bridge
-├── tests/
-│   ├── __init__.py
-│   ├── test_access_control.py    # Session & role enforcement tests
-│   ├── test_business_workflows.py # Composite DB + calculator workflow tests
-│   ├── test_calculators.py       # Unit & fixture tests for calculation engine
-│   ├── test_database.py          # Unit & read-only integration tests for database layer
-│   ├── test_llm_service.py       # Mocked NeoStats client, retry & redaction tests
-│   ├── test_policy_service.py    # Policy KB loading, schema, and retrieval tests
-│   ├── test_query_router.py      # Mocked orchestration, loop-limit & security tests
-│   ├── test_repository.py        # Customer isolation, agent analytics, PII & injection tests
-│   ├── test_tool_registry.py     # Role-gated tool registration & permission tests
-│   └── test_ui.py                # UI session, reset, error & backend integration tests
-├── .env.example               # Placeholder environment variable template (no secrets)
-├── .gitignore
-├── requirements.txt
-├── ACCESS_CONTROL.md          # RBAC permissions, PII protection & query safety spec
-├── CALCULATION_RULES.md       # Formulas, rounding, UTC/IST cutoffs & edge-case specs
-├── DISCOVERY_REPORT.md        # Requirements, policy KB, DB audit, architecture & test plan
-├── INTEGRATION_TEST_SCENARIOS.md # 15 end-to-end mocked-LLM integration scenarios
-├── POLICY_RETRIEVAL_TESTS.md  # 18-query retrieval quality evaluation report
-├── UI_IMPLEMENTATION.md       # Streamlit frontend architecture & backend integration notes
-└── README.md
+│   ├── policies.json             # Structured policy chunks (5 PDFs + scanned annexures)
+│   └── policy_registry.json      # Document metadata, SHA-256 checksums & chunk counts
+├── src/ridewise_assist/
+│   ├── access_control.py         # Immutable SessionContext & DB-backed role creation
+│   ├── business_workflows.py     # Controlled DB + calculator analysis pipelines
+│   ├── calculators.py            # Deterministic Decimal financial & policy math
+│   ├── config.py                 # Env/dotenv loading, URL hostname & DB path validation
+│   ├── database.py               # Read-only SQLite access & integrity checks
+│   ├── llm_service.py            # OpenAI-compatible HTTP client with retries & redaction
+│   ├── policy_service.py         # Multi-field BM25 policy search engine
+│   ├── prompts.py                # Role-aware system instructions & anti-injection rules
+│   ├── query_router.py           # Bounded orchestrator (`process_user_query`)
+│   ├── repository.py             # Parameterized customer/agent SQL & analytics lookups
+│   ├── tool_registry.py          # Allowlisted role-gated tools (no raw SQL/Python)
+│   └── ui/
+│       ├── components.py         # Welcome screen, Demo Support Agent & role-gated panels
+│       └── session_state.py      # Backend bootstrap, session state & history controller
+├── tests/                        # Unit, integration, security, boundary & UI tests
+├── .env.example                  # Placeholder env template (real .env stays gitignored)
+├── requirements.txt              # `pytest>=8.0.0`, `streamlit>=1.35.0`
+├── DISCOVERY_REPORT.md           # Requirements, policy & database discovery
+├── ACCESS_CONTROL.md             # RBAC, PII masking & SQL injection design
+├── CALCULATION_RULES.md          # Decimal formulas, rounding & UTC/IST boundary specs
+├── POLICY_RETRIEVAL_TESTS.md     # Baseline 18-query policy retrieval report
+├── INTEGRATION_TEST_SCENARIOS.md # 15 mocked E2E scenarios
+├── UI_IMPLEMENTATION.md          # Frontend architecture & Demo Mode security notes
+├── FINAL_AUDIT_REPORT.md         # Task 8 Phase 0 project audit
+├── FINAL_EVALUATION.md           # Task 8 25-query RAG, live LLM & latency report
+├── SECURITY_REVIEW.md            # Task 8 security controls & residual limitations
+└── HACKATHON_DEMO.md             # Step-by-step live demo & fallback script
 ```
 
 ---
 
-## Python Requirements
+## Installation & Configuration
 
-- Python **3.10+** (verified on Python 3.14.7)
-- Install test dependencies (no external database or LLM libraries required yet):
-
-```bash
-pip install -r requirements.txt
-```
-
----
-
-## Configuration
-
-Copy `.env.example` to `.env` locally (never commit `.env` or API keys) or export `RIDEWISE_DB_PATH` directly in your shell:
-
-```bash
-export RIDEWISE_DB_PATH="/path/to/ridewise.db"
-```
-
-Environment variables in `.env.example`:
-
-- `RIDEWISE_DB_PATH`: Path to the original unmodified `ridewise.db` file.
-- `NEOSTATS_BASE_URL`: Base URL of the NeoStats-hosted OpenAI-compatible endpoint (shared at event start).
-- `NEOSTATS_API_KEY`: Event API key (never commit or hardcode).
-- `NEOSTATS_MODEL`: NeoStats-hosted model identifier.
-- `NEOSTATS_TIMEOUT_SECONDS`, `NEOSTATS_MAX_RETRIES`, `NEOSTATS_MAX_TOKENS`, `NEOSTATS_TOOL_MODE` (`auto` | `native` | `json_plan`): Optional client tuning settings.
-
----
-
-## LLM Orchestration & Calculation Workflows
-
-- **API Client (`llm_service.py`):** Connects exclusively to `NEOSTATS_BASE_URL` via stdlib HTTPS (`POST /chat/completions` with `Authorization: Bearer ...`), bounded retries on HTTP `429`/5xx/timeouts, credential redaction in errors, and zero fallback to external providers.
-- **Business Workflows (`business_workflows.py`) & Tool Registry (`tool_registry.py`):** Connects trusted `repository.py` queries with `calculators.py` across 6 deterministic workflows (refund, late fee, EV battery, damage, deposit, rental) without duplicating logic between customer and agent roles. Exposes customer-only tools (bound strictly to `session.customer_id`) or support-agent tools (targeted lookups + 6 analytics tools, excluding `get_customer_contact_for_agent` and arbitrary SQL).
-- **Bounded Orchestrator (`query_router.py`):** Enforces up to 3 tool rounds / 5 total tool calls per turn, supports native OpenAI `tools` with automatic `json_plan` fallback if an endpoint rejects `tools`, strips spoofed `system` turns from history, wraps tool output as `<untrusted_tool_data>`, and preserves retrieved evidence if the LLM fails mid-turn.
-
----
-
-## Running Database Validation
-
-Run the read-only validation check directly from the repository root:
-
-```bash
-PYTHONPATH=src RIDEWISE_DB_PATH="/path/to/ridewise.db" python3 -m ridewise_assist.database
-```
-
-This opens `ridewise.db` in SQLite read-only URI mode (`?mode=ro`) with `PRAGMA query_only = ON`, verifies the 5 required tables (`customers`, `vehicles`, `bookings`, `payments`, `damage_reports`), checks row counts (total `5,429`), and runs `PRAGMA integrity_check`.
-
----
-
-## Executing Tests
-
-Run the automated test suite with `pytest`:
-
-```bash
-RIDEWISE_DB_PATH="/path/to/ridewise.db" python3 -m pytest -v
-```
-
-- Tests against the real `ridewise.db` are **strictly read-only** (no writes or mutations are ever attempted on the supplied file).
-- Write-rejection, corrupt-file, and missing-table tests run against isolated temporary SQLite databases created by `pytest`.
-
----
-
-## Launching the Chat Interface
-
-1. Create a virtual environment and install dependencies:
+1. **Prerequisites:** Python **3.10+** (verified on Python `3.14.7`).
+2. **Install dependencies:**
    ```bash
    python3 -m venv .venv
    source .venv/bin/activate
    pip install -r requirements.txt
    ```
-2. Export your database path and NeoStats LLM credentials (never commit `.env` or keys):
-   ```bash
-   export RIDEWISE_DB_PATH="/path/to/ridewise.db"
-   export NEOSTATS_BASE_URL="https://your-neostats-endpoint/v1"
-   export NEOSTATS_API_KEY="your-event-api-key"
-   export NEOSTATS_MODEL="your-event-model"
-   ```
-3. Launch the Streamlit application:
-   ```bash
-   streamlit run app.py
-   ```
-4. Select **Customer** (and enter a valid `customer_id`, e.g., `CUST0001`) or **Support Agent** on the welcome screen, then chat or click **New Conversation** at any time.
+3. **Configure `.env` locally (never commit `.env` or API keys):**
+   Copy [`.env.example`](file:///Users/anmolagarwal/neostats/.env.example) to `.env` and set:
+   - `RIDEWISE_DB_PATH`: Path to the unmodified `ridewise.db`.
+   - `NEOSTATS_BASE_URL`: Valid `http(s)://...` OpenAI-compatible base URL (placeholder URLs such as `https://...` are rejected).
+   - `NEOSTATS_API_KEY`: Event/OpenAI API key.
+   - `NEOSTATS_MODEL`: Model identifier (e.g., `gpt-6-luna`).
+
+---
+
+## Launching the Application
+
+```bash
+streamlit run app.py
+```
+*(Or `.venv/bin/streamlit run app.py` without activating the venv.)*
+
+- `app.py` automatically loads `.env` (`override=True` outside `pytest`), validates SQLite integrity, indexes `data/policies.json`, and warms up `NeoStatsLLMClient`.
+- On the welcome screen, choose **Customer** (with a validated `customer_id`, e.g., `CUST0001` or `CUST0064`) or **Support Agent** (**Demo Support Agent**).
+
+---
+
+## Running Database Validation & Tests
+
+```bash
+# Read-only SQLite integrity & count report (5 tables, 5,429 records)
+PYTHONPATH=src RIDEWISE_DB_PATH="/path/to/ridewise.db" python3 -m ridewise_assist.database
+
+# Complete automated test suite (mocked LLM transport + real ridewise.db)
+RIDEWISE_DB_PATH="/path/to/ridewise.db" python3 -m pytest -v
+```
 
 ---
 
 ## Known Limitations
 
-- **Evaluation Role Selection:** Selecting Customer or Support Agent at session start is an evaluation mechanism, not production authentication.
-- **Static Snapshot:** `ridewise.db` is a static operational snapshot; read-only queries never mutate bookings, payments, or KYC status.
-- **Live LLM Credentials:** Live NeoStats endpoint calls require setting `NEOSTATS_BASE_URL`, `NEOSTATS_API_KEY`, and `NEOSTATS_MODEL` at evaluation time.
-
+- **Demo Mode Role Selection (Not Production Auth):** Role and `customer_id` selection at startup uses `auth_mode="evaluation_role_selection_not_real_auth"` for hackathon evaluation; production deployment requires real customer/employee SSO and backend-issued sessions.
+- **Static Read-Only Database:** `ridewise.db` is a read-only snapshot (`?mode=ro`); the assistant cannot create/cancel bookings, issue refunds, or verify payment-gateway deposit returns.
+- **Lexical Retrieval Tradeoff:** BM25 does not evaluate calendar inequalities autonomously (handled deterministically by `calculators.py`) and relies on LLM scope guardrails for out-of-scope prompts containing domain words like `"book"`.
