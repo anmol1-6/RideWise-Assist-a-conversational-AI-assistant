@@ -22,7 +22,8 @@ from ridewise_assist.ui.components import (  # noqa: E402
 )
 from ridewise_assist.ui.session_state import bootstrap_backend, init_ui_state  # noqa: E402
 
-load_env_file()
+_ENV_OVERRIDE = not bool(os.environ.get("PYTEST_CURRENT_TEST"))
+load_env_file(override=_ENV_OVERRIDE)
 
 
 @st.cache_resource(show_spinner="Starting RideWise Assist backend...")
@@ -33,7 +34,7 @@ def _start_backend_runtime(
     _has_api_key: bool,
 ):
     """Initialize and cache backend services automatically when the UI starts."""
-    return bootstrap_backend()
+    return bootstrap_backend(load_env=False)
 
 
 def main() -> None:
@@ -45,7 +46,7 @@ def main() -> None:
     inject_minimal_styles()
     init_ui_state(st.session_state)
 
-    load_env_file()
+    load_env_file(override=_ENV_OVERRIDE)
     status, llm_client = _start_backend_runtime(
         os.environ.get("RIDEWISE_DB_PATH", ""),
         os.environ.get("NEOSTATS_BASE_URL", ""),

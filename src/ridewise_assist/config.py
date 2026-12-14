@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
 DB_PATH_ENV_VAR = "RIDEWISE_DB_PATH"
 NEOSTATS_BASE_URL_ENV_VAR = "NEOSTATS_BASE_URL"
@@ -128,6 +129,18 @@ def load_neostats_config(
         raise ConfigurationError(
             f"'{NEOSTATS_BASE_URL_ENV_VAR}' must be a valid http(s) URL."
         )
+    parsed_url = urlparse(resolved_url)
+    host = parsed_url.hostname or ""
+    if not host or "..." in host:
+        raise ConfigurationError(
+            f"'{NEOSTATS_BASE_URL_ENV_VAR}' has an invalid or placeholder hostname ({host!r})."
+        )
+    try:
+        host.encode("idna")
+    except UnicodeError as exc:
+        raise ConfigurationError(
+            f"'{NEOSTATS_BASE_URL_ENV_VAR}' hostname ({host!r}) is not valid."
+        ) from exc
 
     resolved_key = (
         api_key if api_key is not None else os.environ.get(NEOSTATS_API_KEY_ENV_VAR, "")
@@ -197,10 +210,15 @@ def load_neostats_config(
     )
 
 
-def load_env_file(env_path: str | Path | None = None) -> int:
-    """Load key=value pairs from a local .env file into os.environ without overwriting.
+def load_env_file(
+    env_path: str | Path | None = None,
+    *,
+    override: bool = False,
+) -> int:
+    """Load key=value pairs from a local .env file into os.environ.
 
-    Returns the number of variables populated from the file.
+    When ``override`` is False, existing non-empty environment variables are kept.
+    Returns the number of variables written to ``os.environ``.
     """
     target = (
         Path(env_path)
@@ -220,7 +238,8 @@ def load_env_file(env_path: str | Path | None = None) -> int:
         key, value = line.split("=", 1)
         key = key.strip()
         value = value.strip().strip('"').strip("'")
-        if key and key not in os.environ:
+        existing = os.environ.get(key, "").strip()
+        if key and (override or key not in os.environ or not existing):
             os.environ[key] = value
             loaded += 1
     return loaded

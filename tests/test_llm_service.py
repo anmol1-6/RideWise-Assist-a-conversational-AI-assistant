@@ -280,5 +280,24 @@ def test_http_exception_retries_and_raises_llm_service_error() -> None:
     assert calls == 2
 
 
+def test_placeholder_url_rejected_and_env_override_replaces_stale_value(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("NEOSTATS_BASE_URL", "https://...")
+    monkeypatch.setenv("NEOSTATS_API_KEY", "sk-dummy-key-123456")
+    monkeypatch.setenv("NEOSTATS_MODEL", "gpt-test")
+    with pytest.raises(ConfigurationError, match="placeholder hostname"):
+        load_neostats_config()
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("NEOSTATS_BASE_URL=https://neostats.example/v1\n", encoding="utf-8")
+    loaded = load_env_file(env_file, override=True)
+    assert loaded == 1
+    cfg = load_neostats_config()
+    assert cfg.base_url == "https://neostats.example/v1"
+
+
+
 
 
