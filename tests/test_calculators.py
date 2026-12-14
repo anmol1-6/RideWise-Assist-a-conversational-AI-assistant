@@ -466,25 +466,57 @@ def test_low_battery_fee_non_ev_and_missing_or_invalid() -> None:
 
 
 @pytest.mark.parametrize(
-    ("vehicle_type", "hours", "expected_deposit"),
+    ("vehicle_type", "hours", "expected_eligible", "expected_potential"),
     [
-        ("BIKE", 2, Decimal("1000.00")),
-        ("EV_BIKE", 48, Decimal("1000.00")),
-        ("SCOOTER", 10, Decimal("0.00")),
-        ("SCOOTER", 24, Decimal("500.00")),
-        ("EV_SCOOTER", 23, Decimal("0.00")),
-        ("EV_SCOOTER", 30, Decimal("500.00")),
+        ("BIKE", 2, True, Decimal("1000.00")),
+        ("EV_BIKE", 48, True, Decimal("1000.00")),
+        ("SCOOTER", 10, False, Decimal("0.00")),
+        ("SCOOTER", 24, True, Decimal("500.00")),
+        ("EV_SCOOTER", 23, False, Decimal("0.00")),
+        ("EV_SCOOTER", 30, True, Decimal("500.00")),
     ],
 )
-def test_security_deposit_rules(
+def test_security_deposit_eligibility_and_optional_collection(
     vehicle_type: str,
     hours: int,
-    expected_deposit: Decimal,
+    expected_eligible: bool,
+    expected_potential: Decimal,
 ) -> None:
     res = calculate_security_deposit(vehicle_type, hours)
-    assert res.deposit_amount == expected_deposit
+    assert res.deposit_eligible is expected_eligible
+    assert res.is_mandatory is False
+    assert res.potential_deposit_amount == expected_potential
+    assert res.actual_deposit_collected is None
     assert res.gst_amount == Decimal("0.00")
-    assert res.total_deposit == expected_deposit
+
+
+def test_security_deposit_actual_collection_from_payment_rows() -> None:
+    # Eligible bike booking where NO deposit was collected (only BOOKING paid)
+    no_dep = calculate_security_deposit(
+        "BIKE",
+        10,
+        payment_rows=[
+            {"payment_type": "BOOKING", "payment_status": "SUCCESS", "amount": 500, "gst_amount": 90},
+            {"payment_type": "DEPOSIT", "payment_status": "PENDING", "amount": 1000, "gst_amount": 0},
+        ],
+    )
+    assert no_dep.deposit_eligible is True
+    assert no_dep.potential_deposit_amount == Decimal("1000.00")
+    assert no_dep.actual_deposit_collected == Decimal("0.00")
+    assert no_dep.deposit_collected_count == 0
+
+    # Eligible EV scooter >= 24h where ₹500 deposit WAS collected
+    with_dep = calculate_security_deposit(
+        "EV_SCOOTER",
+        24,
+        payment_rows=[
+            {"payment_type": "DEPOSIT", "payment_status": "SUCCESS", "amount": 500, "gst_amount": 0},
+        ],
+    )
+    assert with_dep.deposit_eligible is True
+    assert with_dep.potential_deposit_amount == Decimal("500.00")
+    assert with_dep.actual_deposit_collected == Decimal("500.00")
+    assert with_dep.deposit_collected_count == 1
 
 
 # ---------------------------------------------------------------------------
@@ -579,3 +611,4 @@ def test_real_db_representative_fixtures_match_calculators() -> None:
                 customer_tier=row["customer_tier"],
             )
             assert late_res.billable_hours == expected_hours
+

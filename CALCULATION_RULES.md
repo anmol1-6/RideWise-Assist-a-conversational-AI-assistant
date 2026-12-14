@@ -113,10 +113,13 @@
 ## 7. Security Deposit Calculator (`calculate_security_deposit`)
 
 - **Policy Source:** `RW-POL-01` §5.1–5.3 (p. 2).
-- **Exact Rule:**
-  - `BIKE` / `EV_BIKE` (any rental `>= 2h`): `₹1,000.00`
-  - `SCOOTER` / `EV_SCOOTER` (`duration_hours >= 24`): `₹500.00`; (`< 24h`): `₹0.00`
-  - `gst_amount = ₹0.00` (deposits are GST-exempt).
+- **Important Policy Distinction:** `RW-POL-01` §5.1 states a refundable security deposit **may** be collected when a booking is made—it is **not** mandatory on every rental (`is_mandatory = False`). The calculator explicitly distinguishes:
+  1. **Deposit eligibility (`deposit_eligible`):** Whether the vehicle type and duration qualify under §5.1.
+  2. **Potential deposit amount (`potential_deposit_amount`):**
+     - `BIKE` / `EV_BIKE` (any rental `>= 2h`): up to `₹1,000.00` (`deposit_eligible = True`)
+     - `SCOOTER` / `EV_SCOOTER` (`duration_hours >= 24`): up to `₹500.00` (`deposit_eligible = True`); (`< 24h`): `₹0.00` (`deposit_eligible = False`)
+  3. **Actual deposit collected (`actual_deposit_collected`):** Determined **only** from `SUCCESS` `DEPOSIT` payment rows when `payment_rows` are provided (or `None` when payment records are not provided). Policy eligibility must never be misrepresented as an actual payment.
+- **GST:** `gst_amount = ₹0.00` (deposits are GST-exempt).
 - **Missing/Invalid Data:** Rejects unknown `vehicle_type` or `duration_hours < 2`. Clarifies gateway deposit returns do not appear in RideWise payment records.
 
 ---
@@ -139,3 +142,4 @@
   - Strictly count `payment_status == 'SUCCESS'` rows; exclude `FAILED` and `PENDING` rows from paid/refunded totals while tracking excluded counts.
   - Aggregate multiple `BOOKING` instalments per booking; keep `DEPOSIT` (0% GST), `PENALTY` (18% GST), and negative `REFUND` transactions separated.
   - Never read, expose, or pass free-text `remarks` into calculation outputs.
+

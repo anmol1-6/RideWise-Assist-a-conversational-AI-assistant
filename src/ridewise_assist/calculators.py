@@ -283,9 +283,12 @@ class LowBatteryFeeResult:
 class SecurityDepositResult:
     vehicle_type: str
     duration_hours: int
-    deposit_amount: Decimal
+    deposit_eligible: bool
+    is_mandatory: bool
+    potential_deposit_amount: Decimal
+    actual_deposit_collected: Decimal | None
+    deposit_collected_count: int | None
     gst_amount: Decimal
-    total_deposit: Decimal
     policy_rule: str
     explanation: str
 
@@ -935,8 +938,15 @@ def calculate_low_battery_fee(
 def calculate_security_deposit(
     vehicle_type: str,
     duration_hours: int,
+    payment_rows: Iterable[Any] | None = None,
 ) -> SecurityDepositResult:
-    """Calculate refundable security deposit with 0% GST (RW-POL-01 §5, p. 2)."""
+    """Evaluate security deposit eligibility, potential amount, and actual collected deposit.
+
+    Per RW-POL-01 §5.1 (p. 2), a refundable security deposit *may* be collected
+    when a booking is made—it is not mandatory on every rental. A policy-eligible
+    potential deposit does not imply a deposit was actually collected unless
+    verified by ``SUCCESS`` ``DEPOSIT`` records in ``payment_rows``.
+    """
     v_type = str(vehicle_type).strip().upper() if vehicle_type is not None else ""
     if v_type not in VALID_VEHICLE_TYPES:
         raise CalculationError(
@@ -950,14 +960,50 @@ def calculate_security_deposit(
         )
 
     if v_type in {"BIKE", "EV_BIKE"}:
-        deposit = BIKE_DEPOSIT
-        explanation = f"{v_type} rental ({hours}h): ₹1,000.00 refundable deposit (any duration)."
+        eligible = True
+        potential_deposit = BIKE_DEPOSIT
+        explanation = (
+            f"{v_type} rental ({hours}h): eligible under policy for a potential refundable "
+            "deposit of up to ₹1,000.00 (may be collected for any rental; not mandatory)."
+        )
     elif hours >= 24:
-        deposit = SCOOTER_DEPOSIT_24H_PLUS
-        explanation = f"{v_type} rental ({hours}h >= 24h): ₹500.00 refundable deposit."
+        eligible = True
+        potential_deposit = SCOOTER_DEPOSIT_24H_PLUS
+        explanation = (
+            f"{v_type} rental ({hours}h >= 24h): eligible under policy for a potential refundable "
+            "deposit of up to ₹500.00 (may be collected for rentals >= 24h; not mandatory)."
+        )
     else:
-        deposit = Decimal("0.00")
-        explanation = f"{v_type} rental ({hours}h < 24h): ₹0.00 security deposit required."
+        eligible = False
+        potential_deposit = Decimal("0.00")
+        explanation = (
+            f"{v_type} rental ({hours}h < 24h): not eligible for a security deposit "
+            "(potential deposit ₹0.00)."
+        )
+
+    actual_collected: Decimal | None = None
+    collected_count: int | None = None
+    if payment_rows is not None:
+        collected_sum = Decimal("0.00")
+        cnt = 0
+        for raw_row in payment_rows:
+            row = _row_to_mapping(raw_row)
+            p_type = str(row.get("payment_type", "")).strip().upper()
+            p_status = str(row.get("payment_status", "")).strip().upper()
+            if p_type == "DEPOSIT" and p_status == "SUCCESS":
+                amt = round_money(_to_decimal(row.get("amount"), "deposit.amount"))
+                if amt < Decimal("0.00"):
+                    raise CalculationError("DEPOSIT payment rows cannot be negative.")
+                collected_sum += amt
+                cnt += 1
+        actual_collected = round_money(collected_sum)
+        collected_count = cnt
+        explanation += f" Actual SUCCESS DEPOSIT recorded in payments: ₹{actual_collected}."
+    else:
+        explanation += (
+            " Actual deposit collected is unknown without payment records "
+            "(policy eligibility alone does not establish payment)."
+        )
 
     explanation += (
         " Deposits carry 0% GST, are returned in full on cancellation, may cover unpaid penalties, "
@@ -967,10 +1013,13 @@ def calculate_security_deposit(
     return SecurityDepositResult(
         vehicle_type=v_type,
         duration_hours=hours,
-        deposit_amount=deposit,
+        deposit_eligible=eligible,
+        is_mandatory=False,
+        potential_deposit_amount=potential_deposit,
+        actual_deposit_collected=actual_collected,
+        deposit_collected_count=collected_count,
         gst_amount=Decimal("0.00"),
-        total_deposit=deposit,
-        policy_rule="RW-POL-01 §5.1-5.3 (p. 2)",
+        policy_rule="RW-POL-01 §5.1-5.3 (p. 2): refundable deposit MAY be collected (optional, 0% GST)",
         explanation=explanation,
     )
 
@@ -1032,3 +1081,4 @@ def calculate_damage_charge(
         policy_rule="RW-POL-04 §3.1 (p. 2): only CHARGED claims produce confirmed charges",
         explanation=f"Claim status {status} (assessed cost ₹{cost}): {status_notes[status]}",
     )
+
