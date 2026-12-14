@@ -2,8 +2,8 @@
 
 **RideWise Assist** is a hackathon MVP/prototype conversational AI assistant designed to answer questions from RideWise customers and support agents using RideWise's operational SQLite database (`ridewise.db`) and five policy documents.
 
-> **Current Stage:** Task 3 — Policy Knowledge Base & Retrieval Engine.  
-> Read-only SQLite validation and deterministic policy retrieval are implemented; LLM integration, calculators, and chat UI are not yet implemented.
+> **Current Stage:** Task 4 — Deterministic Business Calculation Engine.  
+> Read-only SQLite validation, policy retrieval, and Decimal business calculators are implemented; NeoStats LLM integration, query routing, and chat UI are not yet implemented.
 
 ---
 
@@ -17,16 +17,19 @@
 ├── src/
 │   └── ridewise_assist/
 │       ├── __init__.py
+│       ├── calculators.py   # Deterministic Decimal rental, GST, refund, penalty & deposit math
 │       ├── config.py        # Environment variable configuration & DB path validation
 │       ├── database.py      # Read-only SQLite access, schema/count/integrity checks
 │       └── policy_service.py # Multi-field BM25 policy loader & search engine
 ├── tests/
 │   ├── __init__.py
+│   ├── test_calculators.py  # Comprehensive unit & fixture tests for calculation engine
 │   ├── test_database.py     # Unit & read-only integration tests for database layer
 │   └── test_policy_service.py # Policy KB loading, schema, and retrieval tests
 ├── .env.example             # Placeholder environment variable template (no secrets)
 ├── .gitignore
 ├── requirements.txt
+├── CALCULATION_RULES.md     # Formulas, rounding, UTC/IST cutoffs & edge-case specs
 ├── DISCOVERY_REPORT.md      # Requirements, policy KB, DB audit, architecture & test plan
 ├── POLICY_RETRIEVAL_TESTS.md # 18-query retrieval quality evaluation report
 └── README.md
@@ -89,7 +92,6 @@ RIDEWISE_DB_PATH="/path/to/ridewise.db" python3 -m pytest -v
 
 The following stages are intentionally **not implemented yet** and will be built in subsequent tasks:
 
-- Deterministic financial, refund, GST, grace-period, and penalty calculators
 - Customer-scoped and support-agent query repositories
 - NeoStats-hosted LLM client and tool-calling orchestration
 - Chat UI (session role/`customer_id` selection and conversation reset)
