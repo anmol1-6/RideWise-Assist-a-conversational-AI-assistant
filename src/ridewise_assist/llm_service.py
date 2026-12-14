@@ -104,6 +104,9 @@ class NeoStatsLLMClient:
         self._transport = transport if transport is not None else _default_urllib_transport
         self._sleep = sleep_fn
         self._endpoint_url = _build_endpoint_url(self._config.base_url)
+        self._use_completion_tokens = False
+        self._omit_temperature = False
+        self._reasoning_effort: str | None = None
 
     @property
     def config(self) -> NeoStatsConfig:
@@ -120,17 +123,7 @@ class NeoStatsLLMClient:
         if not isinstance(messages, list) or not messages:
             raise LLMServiceError("messages must be a non-empty list.", error_code="invalid_request")
 
-        payload: dict[str, Any] = {
-            "model": self._config.model,
-            "messages": messages,
-            "temperature": temperature,
-            "max_tokens": self._config.max_tokens,
-        }
-        if tools:
-            payload["tools"] = tools
-            payload["tool_choice"] = "auto"
-
-        body = json.dumps(payload).encode("utf-8")
+        payload = self._build_payload(messages, tools=tools, temperature=temperature)
         headers = {
             "Authorization": f"Bearer {self._config.api_key}",
             "Content-Type": "application/json",
@@ -138,9 +131,13 @@ class NeoStatsLLMClient:
         }
 
         max_attempts = self._config.max_retries + 1
+        max_param_adaptations = 4
+        param_adaptations = 0
+        attempt = 0
         last_error: LLMServiceError | None = None
 
-        for attempt in range(max_attempts):
+        while attempt < max_attempts:
+            body = json.dumps(payload).encode("utf-8")
             try:
                 status_code, raw_body = self._transport(
                     self._endpoint_url,
@@ -155,6 +152,7 @@ class NeoStatsLLMClient:
                 )
                 if attempt + 1 < max_attempts:
                     self._sleep(min(2.0 ** attempt, 4.0))
+                    attempt += 1
                     continue
                 raise last_error from exc
             except (urllib.error.URLError, OSError) as exc:
@@ -165,6 +163,7 @@ class NeoStatsLLMClient:
                 )
                 if attempt + 1 < max_attempts:
                     self._sleep(min(2.0 ** attempt, 4.0))
+                    attempt += 1
                     continue
                 raise last_error from exc
 
@@ -186,6 +185,7 @@ class NeoStatsLLMClient:
                 )
                 if attempt + 1 < max_attempts:
                     self._sleep(min(2.0 ** attempt, 4.0))
+                    attempt += 1
                     continue
                 raise last_error
 
@@ -197,8 +197,14 @@ class NeoStatsLLMClient:
                 )
                 if attempt + 1 < max_attempts:
                     self._sleep(min(2.0 ** attempt, 4.0))
+                    attempt += 1
                     continue
                 raise last_error
+
+            if status_code == 400 and param_adaptations < max_param_adaptations:
+                if self._adapt_payload_for_400(payload, raw_body):
+                    param_adaptations += 1
+                    continue
 
             # 4xx client errors (e.g., 400 when tools parameter is unsupported)
             safe_detail = redact_secrets(raw_body[:300], self._config.api_key)
@@ -217,6 +223,52 @@ class NeoStatsLLMClient:
 
         assert last_error is not None
         raise last_error
+
+    def _build_payload(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        tools: list[dict[str, Any]] | None,
+        temperature: float,
+    ) -> dict[str, Any]:
+        """Construct the chat completion request payload with learned model quirks."""
+        payload: dict[str, Any] = {
+            "model": self._config.model,
+            "messages": messages,
+        }
+        if not self._omit_temperature:
+            payload["temperature"] = temperature
+        if self._use_completion_tokens:
+            payload["max_completion_tokens"] = self._config.max_tokens
+        else:
+            payload["max_tokens"] = self._config.max_tokens
+        if self._reasoning_effort is not None:
+            payload["reasoning_effort"] = self._reasoning_effort
+        if tools:
+            payload["tools"] = tools
+            payload["tool_choice"] = "auto"
+        return payload
+
+    def _adapt_payload_for_400(self, payload: dict[str, Any], raw_body: str) -> bool:
+        """Adapt request parameters when the endpoint specifies model schema requirements."""
+        lower = raw_body.lower()
+        changed = False
+        if "max_tokens" in payload and "max_completion_tokens" in lower:
+            payload.pop("max_tokens", None)
+            payload["max_completion_tokens"] = self._config.max_tokens
+            self._use_completion_tokens = True
+            changed = True
+        if "temperature" in payload and "temperature" in lower and (
+            "unsupported_value" in lower or "only the default" in lower
+        ):
+            payload.pop("temperature", None)
+            self._omit_temperature = True
+            changed = True
+        if payload.get("reasoning_effort") != "none" and "reasoning_effort" in lower and "'none'" in lower:
+            payload["reasoning_effort"] = "none"
+            self._reasoning_effort = "none"
+            changed = True
+        return changed
 
     def _parse_success_response(self, raw_body: str) -> LLMResponse:
         """Parse and strictly validate an OpenAI-compatible JSON completion body."""
@@ -317,3 +369,4 @@ class NeoStatsLLMClient:
             usage=usage,
             raw_assistant_message=msg,
         )
+

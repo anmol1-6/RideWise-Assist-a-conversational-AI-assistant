@@ -12,6 +12,7 @@ SRC_DIR = PROJECT_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from ridewise_assist.config import load_env_file  # noqa: E402
 from ridewise_assist.ui.components import (  # noqa: E402
     inject_minimal_styles,
     render_chat_interface,
@@ -19,6 +20,8 @@ from ridewise_assist.ui.components import (  # noqa: E402
     render_welcome_screen,
 )
 from ridewise_assist.ui.session_state import init_ui_state  # noqa: E402
+
+load_env_file()
 
 
 def main() -> None:

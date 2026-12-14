@@ -17,6 +17,7 @@ if str(SRC_DIR) not in sys.path:
 from ridewise_assist.config import (  # noqa: E402
     ConfigurationError,
     NeoStatsConfig,
+    load_env_file,
     load_neostats_config,
 )
 from ridewise_assist.llm_service import (  # noqa: E402
@@ -201,3 +202,62 @@ def test_credential_redaction_and_no_external_provider_fallback() -> None:
     assert exc_info.value.error_code == "auth_error"
     assert called_urls == ["https://neostats.example/v1/chat/completions"]
     assert secret not in str(exc_info.value)
+
+
+def test_load_env_file_populates_missing_vars_without_overwriting(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# Comment line\n"
+        "NEOSTATS_BASE_URL='https://neostats.example/v1'\n"
+        'export NEOSTATS_API_KEY="sk-test-env-file-key"\n'
+        "NEOSTATS_MODEL=gpt-test\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("NEOSTATS_BASE_URL", raising=False)
+    monkeypatch.delenv("NEOSTATS_API_KEY", raising=False)
+    monkeypatch.setenv("NEOSTATS_MODEL", "already-set-model")
+
+    loaded = load_env_file(env_file)
+    assert loaded == 2
+    cfg = load_neostats_config()
+    assert cfg.base_url == "https://neostats.example/v1"
+    assert cfg.api_key == "sk-test-env-file-key"
+    assert cfg.model == "already-set-model"
+
+
+def test_adapts_reasoning_model_400_parameters() -> None:
+    seen_payloads: list[dict[str, object]] = []
+
+    def adapting_transport(url, headers, body, timeout):
+        payload = json.loads(body.decode("utf-8"))
+        seen_payloads.append(payload)
+        if "max_tokens" in payload:
+            return (400, '{"error":{"message":"Use max_completion_tokens instead"}}')
+        if "temperature" in payload:
+            return (400, '{"error":{"message":"Unsupported value: temperature only the default (1)"}}')
+        if "tools" in payload and payload.get("reasoning_effort") != "none":
+            return (400, '{"error":{"message":"Function tools with reasoning_effort not supported; set reasoning_effort to \'none\'"}}')
+        return (200, json.dumps({"choices": [{"message": {"role": "assistant", "content": "OK"}}]}))
+
+    client = NeoStatsLLMClient(_dummy_config(max_retries=0), transport=adapting_transport)
+    resp = client.chat_completion(
+        [{"role": "user", "content": "Hi"}],
+        tools=[{"type": "function", "function": {"name": "get_my_profile", "parameters": {}}}],
+    )
+    assert resp.content == "OK"
+    assert len(seen_payloads) == 4
+    assert "max_completion_tokens" in seen_payloads[-1]
+    assert "max_tokens" not in seen_payloads[-1]
+    assert "temperature" not in seen_payloads[-1]
+    assert seen_payloads[-1]["reasoning_effort"] == "none"
+
+    # Subsequent calls remember adapted schema without triggering extra 400 round-trips
+    resp2 = client.chat_completion([{"role": "user", "content": "Again"}])
+    assert resp2.content == "OK"
+    assert len(seen_payloads) == 5
+
+
+
