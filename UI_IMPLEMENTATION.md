@@ -20,7 +20,7 @@ The UI separates presentation (`components.py`) from session/state orchestration
   - Minimal mobility-tech styling (`inject_minimal_styles`).
   - Welcome screen (`render_welcome_screen`) with explicit **Demo Mode** disclosure clarifying that role/`customer_id` selection is for hackathon evaluation and is not production authentication.
   - Sidebar + header role badges (`Customer` + `ID: CUSTxxxx` or `Demo Support Agent`) and **New Conversation** controls.
-  - Role-appropriate response rendering: **Support Agents** see expandable **Sources** (`policy` doc/section/page and `database` table/record citations) and full **Calculation Breakdown** policy metadata; **Customers** do not see internal policy document references or database source lists, and receive customer-friendly plain-language answers.
+  - Role-appropriate response rendering: **Support Agents** see expandable **Sources** (`policy` doc/section/page and `database` table/record citations) and full **Calculation Breakdown** policy metadata; **Customers** do not see internal policy document references or database source lists (enforced in both `query_router._strip_internal_doc_refs()` and UI `render_evidence_panels()`), receiving customer-friendly plain-language answers.
 
 ---
 

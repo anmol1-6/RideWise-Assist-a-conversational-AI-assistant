@@ -26,7 +26,7 @@
 ### E. PII, Policy Reference & Credential Protection
 - `driving_license_no` is never selected or returned by any repository query.
 - Phone and email fields are masked by default (`******1234`, `a***@domain`); `get_customer_contact_for_agent` is excluded from LLM tool registration (`ToolRegistry`).
-- Customer UI sessions hide internal policy document IDs (`RW-POL-XX`), page/section citations, and database table `Sources` expanders (`prompts.py` + `components.py`).
+- Customer UI sessions hide internal policy document IDs (`RW-POL-XX`), page/section citations, and database table `Sources` expanders (`prompts.py` + `components.py`), AND `query_router._strip_internal_doc_refs()` deterministically strips internal doc/page/section metadata from customer tool payloads before passing data to the LLM.
 - `.env` is excluded by `.gitignore` (`git ls-files .env` is empty); `redact_secrets()` strips API keys/bearer tokens from logs and UI errors; `load_neostats_config()` rejects placeholder hostnames like `https://...`.
 
 ---
@@ -36,3 +36,4 @@
 1. **Demo/Evaluation Authentication Only:** Role selection (`Customer` / `Demo Support Agent`) uses `auth_mode="evaluation_role_selection_not_real_auth"`. Entering a Customer ID or selecting Support Agent does **not** prove user identity cryptographically. Production deployment requires verified customer/employee authentication (e.g., OAuth/OIDC SSO) and backend-issued signed sessions.
 2. **Agent Contact Lookup Audit:** `get_customer_contact_for_agent` validates `len(support_reason) >= 5` programmatically in Python rather than validating against an external CRM ticket ID.
 3. **LLM Output Compliance:** While all unauthorized tool calls and data access are blocked deterministically in Python/SQL, natural-language phrasing (such as customer-mode citation suppression or off-topic refusals) relies on system prompt compliance.
+
