@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import socket
 import sys
@@ -258,6 +259,26 @@ def test_adapts_reasoning_model_400_parameters() -> None:
     resp2 = client.chat_completion([{"role": "user", "content": "Again"}])
     assert resp2.content == "OK"
     assert len(seen_payloads) == 5
+
+
+def test_http_exception_retries_and_raises_llm_service_error() -> None:
+    calls = 0
+
+    def disconnected_transport(url, headers, body, timeout):
+        nonlocal calls
+        calls += 1
+        raise http.client.RemoteDisconnected("Remote end closed connection without response")
+
+    client = NeoStatsLLMClient(
+        _dummy_config(max_retries=1),
+        transport=disconnected_transport,
+        sleep_fn=lambda _: None,
+    )
+    with pytest.raises(LLMServiceError) as exc_info:
+        client.chat_completion([{"role": "user", "content": "what is the support hours"}])
+    assert exc_info.value.error_code == "network_error"
+    assert calls == 2
+
 
 
 

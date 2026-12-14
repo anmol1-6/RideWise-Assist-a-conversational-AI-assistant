@@ -11,6 +11,7 @@ Contract notes (verified from ``sample_open_ai_wrapper.py`` and the hackathon br
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import socket
@@ -155,7 +156,7 @@ class NeoStatsLLMClient:
                     attempt += 1
                     continue
                 raise last_error from exc
-            except (urllib.error.URLError, OSError) as exc:
+            except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
                 safe_msg = redact_secrets(str(exc), self._config.api_key)
                 last_error = LLMServiceError(
                     f"Network error contacting NeoStats LLM endpoint: {safe_msg}",

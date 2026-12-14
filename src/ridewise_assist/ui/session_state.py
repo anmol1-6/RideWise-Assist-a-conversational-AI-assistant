@@ -6,6 +6,7 @@ This module bridges the Streamlit UI with the backend ``access_control`` and
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, MutableMapping
 from pathlib import Path
 from typing import Any
@@ -162,8 +163,13 @@ def submit_user_message(
         state["chat_error"] = safe_err
         return assistant_msg
     except Exception as exc:
+        logging.getLogger(__name__).warning(
+            "RideWise Assist backend call failed (%s): %s",
+            type(exc).__name__,
+            redact_secrets(str(exc)),
+        )
         safe_err = _friendly_backend_error(
-            "Unable to complete your request due to an unexpected backend error."
+            f"Unable to complete your request due to an unexpected backend error ({type(exc).__name__})."
             if isinstance(exc, RuntimeError) is False
             else str(exc)
         )

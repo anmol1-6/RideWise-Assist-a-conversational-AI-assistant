@@ -13,7 +13,9 @@ from ridewise_assist.access_control import (
 )
 from ridewise_assist.business_workflows import _dedup_sources
 from ridewise_assist.config import ConfigurationError
-from ridewise_assist.llm_service import LLMResponse, LLMServiceError, NeoStatsLLMClient
+from ridewise_assist.database import DatabaseError
+from ridewise_assist.llm_service import LLMResponse, LLMServiceError, NeoStatsLLMClient, redact_secrets
+from ridewise_assist.policy_service import PolicyStoreError
 from ridewise_assist.prompts import build_system_prompt
 from ridewise_assist.tool_registry import (
     ToolExecutionOutcome,
@@ -238,7 +240,13 @@ def process_user_query(
         total_tool_executions += 1
         try:
             outcome: ToolExecutionOutcome = registry.execute_tool(name, args)
-        except (ToolValidationError, AuthorizationError) as exc:
+        except (
+            ToolValidationError,
+            AuthorizationError,
+            ConfigurationError,
+            DatabaseError,
+            PolicyStoreError,
+        ) as exc:
             err_payload = {"success": False, "error": str(exc)}
             tool_call_log.append(
                 {
@@ -413,12 +421,13 @@ def process_user_query(
             "error": "Maximum tool execution limit reached before final answer.",
         }
 
-    except LLMServiceError as exc:
+    except (LLMServiceError, ConfigurationError, DatabaseError, PolicyStoreError) as exc:
         deduped = _dedup_sources(collected_sources)
+        safe_exc = redact_secrets(str(exc))
         if deduped or collected_calculations:
-            fallback = _build_degraded_grounded_answer(deduped, collected_calculations, str(exc))
+            fallback = _build_degraded_grounded_answer(deduped, collected_calculations, safe_exc)
         else:
-            fallback = f"Unable to complete your request right now: {exc}"
+            fallback = f"Unable to complete your request right now: {safe_exc}"
         return {
             "success": False,
             "answer": fallback,
@@ -426,5 +435,21 @@ def process_user_query(
             "calculations": collected_calculations,
             "tool_calls": tool_call_log,
             "needs_clarification": needs_clarification,
-            "error": str(exc),
+            "error": safe_exc,
+        }
+    except Exception as exc:
+        deduped = _dedup_sources(collected_sources)
+        err_summary = f"{type(exc).__name__}: {redact_secrets(str(exc))}"
+        if deduped or collected_calculations:
+            fallback = _build_degraded_grounded_answer(deduped, collected_calculations, err_summary)
+        else:
+            fallback = f"Unable to complete your request right now ({type(exc).__name__})."
+        return {
+            "success": False,
+            "answer": fallback,
+            "sources": deduped,
+            "calculations": collected_calculations,
+            "tool_calls": tool_call_log,
+            "needs_clarification": needs_clarification,
+            "error": err_summary,
         }
