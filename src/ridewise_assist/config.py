@@ -7,6 +7,15 @@ from dataclasses import dataclass
 from pathlib import Path
 
 DB_PATH_ENV_VAR = "RIDEWISE_DB_PATH"
+NEOSTATS_BASE_URL_ENV_VAR = "NEOSTATS_BASE_URL"
+NEOSTATS_API_KEY_ENV_VAR = "NEOSTATS_API_KEY"
+NEOSTATS_MODEL_ENV_VAR = "NEOSTATS_MODEL"
+NEOSTATS_TIMEOUT_ENV_VAR = "NEOSTATS_TIMEOUT_SECONDS"
+NEOSTATS_MAX_RETRIES_ENV_VAR = "NEOSTATS_MAX_RETRIES"
+NEOSTATS_MAX_TOKENS_ENV_VAR = "NEOSTATS_MAX_TOKENS"
+NEOSTATS_TOOL_MODE_ENV_VAR = "NEOSTATS_TOOL_MODE"
+
+VALID_TOOL_MODES: frozenset[str] = frozenset({"auto", "native", "json_plan"})
 
 REQUIRED_TABLES: tuple[str, ...] = (
     "customers",
@@ -78,6 +87,114 @@ def get_database_path(db_path: str | Path | None = None) -> Path:
         )
 
     return resolved
+
+
+@dataclass(frozen=True)
+class NeoStatsConfig:
+    """Validated NeoStats-hosted LLM configuration loaded from environment variables."""
+
+    base_url: str
+    api_key: str
+    model: str
+    timeout_seconds: float = 30.0
+    max_retries: int = 2
+    max_tokens: int = 1024
+    tool_mode: str = "auto"
+
+    def __repr__(self) -> str:
+        return (
+            f"NeoStatsConfig(base_url={self.base_url!r}, api_key='***REDACTED***', "
+            f"model={self.model!r}, timeout_seconds={self.timeout_seconds}, "
+            f"max_retries={self.max_retries}, max_tokens={self.max_tokens}, "
+            f"tool_mode={self.tool_mode!r})"
+        )
+
+
+def load_neostats_config(
+    *,
+    base_url: str | None = None,
+    api_key: str | None = None,
+    model: str | None = None,
+) -> NeoStatsConfig:
+    """Load and validate NeoStats LLM settings strictly from environment variables."""
+    resolved_url = (
+        base_url if base_url is not None else os.environ.get(NEOSTATS_BASE_URL_ENV_VAR, "")
+    ).strip()
+    if not resolved_url:
+        raise ConfigurationError(
+            f"Environment variable '{NEOSTATS_BASE_URL_ENV_VAR}' is not set or is empty."
+        )
+    if not (resolved_url.startswith("http://") or resolved_url.startswith("https://")):
+        raise ConfigurationError(
+            f"'{NEOSTATS_BASE_URL_ENV_VAR}' must be a valid http(s) URL."
+        )
+
+    resolved_key = (
+        api_key if api_key is not None else os.environ.get(NEOSTATS_API_KEY_ENV_VAR, "")
+    ).strip()
+    if not resolved_key:
+        raise ConfigurationError(
+            f"Environment variable '{NEOSTATS_API_KEY_ENV_VAR}' is not set or is empty."
+        )
+
+    resolved_model = (
+        model if model is not None else os.environ.get(NEOSTATS_MODEL_ENV_VAR, "")
+    ).strip()
+    if not resolved_model:
+        raise ConfigurationError(
+            f"Environment variable '{NEOSTATS_MODEL_ENV_VAR}' is not set or is empty."
+        )
+
+    raw_timeout = os.environ.get(NEOSTATS_TIMEOUT_ENV_VAR, "30").strip()
+    try:
+        timeout_seconds = float(raw_timeout)
+    except ValueError as exc:
+        raise ConfigurationError(
+            f"Invalid '{NEOSTATS_TIMEOUT_ENV_VAR}': {raw_timeout!r}"
+        ) from exc
+    if timeout_seconds <= 0:
+        raise ConfigurationError(f"'{NEOSTATS_TIMEOUT_ENV_VAR}' must be positive.")
+
+    raw_retries = os.environ.get(NEOSTATS_MAX_RETRIES_ENV_VAR, "2").strip()
+    try:
+        max_retries = int(raw_retries)
+    except ValueError as exc:
+        raise ConfigurationError(
+            f"Invalid '{NEOSTATS_MAX_RETRIES_ENV_VAR}': {raw_retries!r}"
+        ) from exc
+    if max_retries < 0 or max_retries > 5:
+        raise ConfigurationError(
+            f"'{NEOSTATS_MAX_RETRIES_ENV_VAR}' must be between 0 and 5."
+        )
+
+    raw_tokens = os.environ.get(NEOSTATS_MAX_TOKENS_ENV_VAR, "1024").strip()
+    try:
+        max_tokens = int(raw_tokens)
+    except ValueError as exc:
+        raise ConfigurationError(
+            f"Invalid '{NEOSTATS_MAX_TOKENS_ENV_VAR}': {raw_tokens!r}"
+        ) from exc
+    if max_tokens < 64 or max_tokens > 8192:
+        raise ConfigurationError(
+            f"'{NEOSTATS_MAX_TOKENS_ENV_VAR}' must be between 64 and 8192."
+        )
+
+    tool_mode = os.environ.get(NEOSTATS_TOOL_MODE_ENV_VAR, "auto").strip().lower()
+    if tool_mode not in VALID_TOOL_MODES:
+        raise ConfigurationError(
+            f"Invalid '{NEOSTATS_TOOL_MODE_ENV_VAR}': {tool_mode!r}; "
+            f"expected one of {sorted(VALID_TOOL_MODES)}."
+        )
+
+    return NeoStatsConfig(
+        base_url=resolved_url.rstrip("/"),
+        api_key=resolved_key,
+        model=resolved_model,
+        timeout_seconds=timeout_seconds,
+        max_retries=max_retries,
+        max_tokens=max_tokens,
+        tool_mode=tool_mode,
+    )
 
 
 def load_config(db_path: str | Path | None = None) -> AppConfig:

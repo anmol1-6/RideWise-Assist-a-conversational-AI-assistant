@@ -2,8 +2,8 @@
 
 **RideWise Assist** is a hackathon MVP/prototype conversational AI assistant designed to answer questions from RideWise customers and support agents using RideWise's operational SQLite database (`ridewise.db`) and five policy documents.
 
-> **Current Stage:** Task 5 — Database Retrieval Service & Role-Based Access Control.  
-> Read-only SQLite validation, policy retrieval, Decimal calculators, session RBAC, and role-scoped retrieval functions are implemented; NeoStats LLM integration, query routing, and chat UI are not yet implemented.
+> **Current Stage:** Task 6 — NeoStats LLM Integration & Query Orchestration.  
+> Database access, policy retrieval, Decimal calculators, RBAC, role-aware tools, and NeoStats query orchestration are implemented and verified with mocked LLM tests. The Chat UI (Task 7) is not yet implemented, and live NeoStats endpoint calls await event credentials.
 
 ---
 
@@ -19,24 +19,32 @@
 │       ├── __init__.py
 │       ├── access_control.py # Immutable role/session context & RBAC checks (evaluation-scoped)
 │       ├── calculators.py    # Deterministic Decimal rental, GST, refund, penalty & deposit math
-│       ├── config.py         # Environment variable configuration & DB path validation
+│       ├── config.py         # DB & NeoStats LLM env variable configuration
 │       ├── database.py       # Read-only SQLite access, schema/count/integrity checks
+│       ├── llm_service.py    # NeoStats OpenAI-compatible HTTP client with retries & redaction
 │       ├── policy_service.py # Multi-field BM25 policy loader & search engine
-│       └── repository.py     # Parameterized role-scoped customer/agent SQL retrieval
+│       ├── prompts.py        # Role-aware system prompt & anti-injection instructions
+│       ├── query_router.py   # Bounded tool-calling orchestrator & fallback handling
+│       ├── repository.py     # Parameterized role-scoped customer/agent SQL retrieval
+│       └── tool_registry.py  # Role-filtered tool schemas & composite calculation workflows
 ├── tests/
 │   ├── __init__.py
 │   ├── test_access_control.py # Session & role enforcement tests
 │   ├── test_calculators.py    # Unit & fixture tests for calculation engine
 │   ├── test_database.py       # Unit & read-only integration tests for database layer
+│   ├── test_llm_service.py    # Mocked NeoStats client, retry & redaction tests
 │   ├── test_policy_service.py # Policy KB loading, schema, and retrieval tests
-│   └── test_repository.py     # Customer isolation, agent analytics, PII & injection tests
-├── .env.example              # Placeholder environment variable template (no secrets)
+│   ├── test_query_router.py   # Mocked orchestration, loop-limit & security tests
+│   ├── test_repository.py     # Customer isolation, agent analytics, PII & injection tests
+│   └── test_tool_registry.py  # Role-gated tool registration & workflow tests
+├── .env.example               # Placeholder environment variable template (no secrets)
 ├── .gitignore
 ├── requirements.txt
-├── ACCESS_CONTROL.md         # RBAC permissions, PII protection & query safety spec
-├── CALCULATION_RULES.md      # Formulas, rounding, UTC/IST cutoffs & edge-case specs
-├── DISCOVERY_REPORT.md       # Requirements, policy KB, DB audit, architecture & test plan
-├── POLICY_RETRIEVAL_TESTS.md # 18-query retrieval quality evaluation report
+├── ACCESS_CONTROL.md          # RBAC permissions, PII protection & query safety spec
+├── CALCULATION_RULES.md       # Formulas, rounding, UTC/IST cutoffs & edge-case specs
+├── DISCOVERY_REPORT.md        # Requirements, policy KB, DB audit, architecture & test plan
+├── INTEGRATION_TEST_SCENARIOS.md # 15 end-to-end mocked-LLM integration scenarios
+├── POLICY_RETRIEVAL_TESTS.md  # 18-query retrieval quality evaluation report
 └── README.md
 ```
 
@@ -64,7 +72,18 @@ export RIDEWISE_DB_PATH="/path/to/ridewise.db"
 Environment variables in `.env.example`:
 
 - `RIDEWISE_DB_PATH`: Path to the original unmodified `ridewise.db` file.
-- `NEOSTATS_BASE_URL`, `NEOSTATS_API_KEY`, `NEOSTATS_MODEL`: Placeholders reserved for a later stage when integrating the NeoStats-hosted LLM.
+- `NEOSTATS_BASE_URL`: Base URL of the NeoStats-hosted OpenAI-compatible endpoint (shared at event start).
+- `NEOSTATS_API_KEY`: Event API key (never commit or hardcode).
+- `NEOSTATS_MODEL`: NeoStats-hosted model identifier.
+- `NEOSTATS_TIMEOUT_SECONDS`, `NEOSTATS_MAX_RETRIES`, `NEOSTATS_MAX_TOKENS`, `NEOSTATS_TOOL_MODE` (`auto` | `native` | `json_plan`): Optional client tuning settings.
+
+---
+
+## LLM Orchestration & Calculation Workflows
+
+- **API Client (`llm_service.py`):** Connects exclusively to `NEOSTATS_BASE_URL` via stdlib HTTPS (`POST /chat/completions` with `Authorization: Bearer ...`), bounded retries on HTTP `429`/5xx/timeouts, credential redaction in errors, and zero fallback to external providers.
+- **Role-Aware Tool Registry (`tool_registry.py`):** Exposes customer-only tools (bound strictly to `session.customer_id`) or support-agent tools (targeted lookups + 6 analytics tools, excluding `get_customer_contact_for_agent` and arbitrary SQL) plus 6 composite calculation workflows (refund, late fee, EV battery, damage, deposit, rental) backed by `calculators.py`.
+- **Bounded Orchestrator (`query_router.py`):** Enforces up to 3 tool rounds / 5 total tool calls per turn, supports native OpenAI `tools` with automatic `json_plan` fallback if an endpoint rejects `tools`, strips spoofed `system` turns from history, wraps tool output as `<untrusted_tool_data>`, and preserves retrieved evidence if the LLM fails mid-turn.
 
 ---
 
@@ -95,9 +114,8 @@ RIDEWISE_DB_PATH="/path/to/ridewise.db" python3 -m pytest -v
 
 ## Implementation Status (Not Yet Implemented)
 
-The following stages are intentionally **not implemented yet** and will be built in subsequent tasks:
+The following stage is intentionally **not implemented yet**:
 
-- NeoStats-hosted LLM client and tool-calling orchestration
-- Natural-language query routing
-- Chat UI (session role/`customer_id` selection and conversation reset)
+- Chat UI (Streamlit web interface with role/`customer_id` selector and conversation reset)
+- Live NeoStats API verification (awaiting event credentials)
 
