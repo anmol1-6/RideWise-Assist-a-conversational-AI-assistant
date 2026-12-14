@@ -18,20 +18,22 @@ The UI separates presentation (`components.py`) from session/state orchestration
   - `submit_user_message(...)`: Rejects empty inputs, validates `SessionContext`, constructs a bounded user/assistant history window (`DEFAULT_HISTORY_WINDOW = 10`, matching `query_router.MAX_HISTORY_MESSAGES`), calls `query_router.process_user_query(...)`, and sanitizes errors/secrets.
 - **`src/ridewise_assist/ui/components.py`**:
   - Minimal mobility-tech styling (`inject_minimal_styles`).
-  - Welcome screen (`render_welcome_screen`) with explicit **Evaluation Mode** disclosure (clarifying role/`customer_id` selection is not real authentication).
-  - Sidebar + header role badges (`Customer` + `ID: CUSTxxxx` or `Support Agent`) and **New Conversation** controls.
-  - Expandable **Sources** (`policy` doc/section/page and `database` table/record citations) and **Calculation Breakdown** panels rendering verified backend calculation fields without UI recalculation.
+  - Welcome screen (`render_welcome_screen`) with explicit **Demo Mode** disclosure clarifying that role/`customer_id` selection is for hackathon evaluation and is not production authentication.
+  - Sidebar + header role badges (`Customer` + `ID: CUSTxxxx` or `Demo Support Agent`) and **New Conversation** controls.
+  - Role-appropriate response rendering: **Support Agents** see expandable **Sources** (`policy` doc/section/page and `database` table/record citations) and full **Calculation Breakdown** policy metadata; **Customers** do not see internal policy document references or database source lists, and receive customer-friendly plain-language answers.
 
 ---
 
 ## 2. Backend Integration Contract
 
-1. User enters a message in `st.chat_input`.
-2. `submit_user_message` retrieves the trusted `SessionContext` from `st.session_state["session_context"]`.
-3. Bounded conversation history (`<= 10` prior messages) is passed to:
+1. On UI startup, `app.py` automatically runs `bootstrap_backend()` (cached via `@st.cache_resource`) to load `.env`, validate read-only SQLite access, index policies, and warm up `NeoStatsLLMClient`.
+2. User enters a message in `st.chat_input`.
+3. `submit_user_message` retrieves the trusted `SessionContext` from `st.session_state["session_context"]`.
+4. Bounded conversation history (`<= 10` prior messages) is passed to:
    ```python
    process_user_query(session, conversation_history, user_message)
    ```
-4. Backend executes role-gated tools, policy retrieval, deterministic Decimal calculations, and NeoStats LLM synthesis.
-5. UI renders `answer`, expandable `sources`, structured `calculations`, `needs_clarification` notices, and safe user-friendly errors (zero API keys or stack traces).
+5. Backend executes role-gated tools, policy retrieval, deterministic Decimal calculations, and NeoStats LLM synthesis.
+6. UI renders `answer`, role-gated supporting evidence, `needs_clarification` notices, and safe user-friendly errors (zero API keys or stack traces).
+7. **Production Requirements:** Production deployment must replace Demo Mode selection with verified customer/employee SSO or identity-provider authentication and server-issued session tokens.
 

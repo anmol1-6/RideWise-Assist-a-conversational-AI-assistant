@@ -108,11 +108,11 @@ def _format_backend_status_caption(status: Any) -> str | None:
 def render_welcome_screen(state: Any) -> None:
     """Render the initial role and Customer ID selection view."""
     st.title("RideWise Assist")
-    st.caption("An AI-powered rental assistance platform for RideWise Mobility.")
+    st.caption("AI-powered rental assistance for RideWise Mobility.")
 
     st.info(
-        "Evaluation Mode: Selecting Customer or Support Agent below establishes an "
-        "evaluation session context only—it is not production authentication."
+        "Demo Mode: Role selection is provided for hackathon evaluation. "
+        "It does not verify your identity or provide production-grade authentication."
     )
 
     with st.container(border=True):
@@ -159,7 +159,7 @@ def render_sidebar(state: Any, session: SessionContext) -> None:
             st.markdown(f"**Role:** Customer")
             st.markdown(f"**Customer ID:** `{session.customer_id}`")
         else:
-            st.markdown("**Role:** Support Agent")
+            st.markdown("**Role:** Demo Support Agent")
 
         st.caption(
             "Evaluation role selection (not real authentication). "
@@ -181,16 +181,25 @@ def render_sidebar(state: Any, session: SessionContext) -> None:
             st.caption(status_caption)
 
 
-def render_evidence_panels(msg: dict[str, Any]) -> None:
-    """Render backend-supplied sources and deterministic calculation breakdowns."""
+def render_evidence_panels(
+    msg: dict[str, Any],
+    *,
+    role: UserRole = UserRole.SUPPORT_AGENT,
+) -> None:
+    """Render evidence panels according to role permissions.
+
+    Customers do not see internal company policy document references or database table
+    sources; Support Agents see full policy citations and technical calculation references.
+    """
     if msg.get("needs_clarification"):
         st.warning("More information is needed to complete this request.")
 
     if not msg.get("success", True) and msg.get("error"):
         st.error(msg["error"])
 
+    is_agent = role is UserRole.SUPPORT_AGENT
     sources = msg.get("sources") or []
-    if sources:
+    if is_agent and sources:
         with st.expander(f"Sources ({len(sources)})", expanded=False):
             for src in sources:
                 st.markdown(f"- {format_source_line(src)}")
@@ -203,7 +212,7 @@ def render_evidence_panels(msg: dict[str, Any]) -> None:
                 st.markdown(f"**{idx}. {str(c_type).replace('_', ' ').title()}**")
 
                 policy_ref = calc.get("policy_reference")
-                if isinstance(policy_ref, dict):
+                if is_agent and isinstance(policy_ref, dict):
                     st.caption(
                         f"Policy: {policy_ref.get('document_id', '')} "
                         f"(v{policy_ref.get('version', '?')}, Section {policy_ref.get('section', '?')}, "
@@ -227,7 +236,7 @@ def render_chat_interface(state: Any, session: SessionContext) -> None:
     """Render the active chat view, conversation history, and input bar."""
     is_customer = session.role is UserRole.CUSTOMER
     badge_cls = "rw-badge-customer" if is_customer else "rw-badge-agent"
-    role_text = "Customer" if is_customer else "Support Agent"
+    role_text = "Customer" if is_customer else "Demo Support Agent"
     id_badge = (
         f'<span class="rw-badge rw-badge-id">ID: {session.customer_id}</span>'
         if is_customer and session.customer_id
@@ -276,7 +285,7 @@ def render_chat_interface(state: Any, session: SessionContext) -> None:
         with st.chat_message(role):
             st.markdown(msg.get("content", ""))
             if role == "assistant":
-                render_evidence_panels(msg)
+                render_evidence_panels(msg, role=session.role)
 
     if state.get("chat_error") and not messages:
         st.error(state["chat_error"])
@@ -299,6 +308,6 @@ def render_chat_interface(state: Any, session: SessionContext) -> None:
                 )
             if reply is not None:
                 st.markdown(reply.get("content", ""))
-                render_evidence_panels(reply)
+                render_evidence_panels(reply, role=session.role)
         st.rerun()
 

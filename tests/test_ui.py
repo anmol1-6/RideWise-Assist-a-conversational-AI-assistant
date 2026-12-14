@@ -375,3 +375,70 @@ def test_bootstrap_backend_initializes_services_and_handles_missing_config(
     assert no_client is None
 
 
+def test_customer_hides_internal_policy_references_while_agent_sees_them() -> None:
+    if importlib.util.find_spec("streamlit") is None:
+        pytest.skip("streamlit not installed")
+    _require_real_db()
+    from streamlit.testing.v1 import AppTest
+    from ridewise_assist.access_control import SessionContext
+    from ridewise_assist.prompts import build_system_prompt
+
+    cust_prompt = build_system_prompt(SessionContext(role=UserRole.CUSTOMER, customer_id="CUST0001"))
+    agent_prompt = build_system_prompt(SessionContext(role=UserRole.SUPPORT_AGENT))
+    assert "Do NOT expose internal policy document IDs" in cust_prompt
+    assert "Cite policy document ID and page number" in agent_prompt
+
+    sample_msg = {
+        "role": "assistant",
+        "content": "RideWise operates seven hubs in Bengaluru.",
+        "sources": [
+            {
+                "type": "policy",
+                "document_id": "RW-POL-01",
+                "document_title": "Rental Agreement & Terms",
+                "section": "3",
+                "page": 1,
+            }
+        ],
+        "calculations": [
+            {
+                "calculation_type": "rental_charge",
+                "policy_reference": {
+                    "document_id": "RW-POL-01",
+                    "version": "1",
+                    "section": "4",
+                    "page": 1,
+                },
+                "final_result": {"total_incl_gst": "566.40"},
+            }
+        ],
+        "success": True,
+    }
+
+    app_path = str(PROJECT_ROOT / "app.py")
+
+    # Customer should NOT see Sources expander or RW-POL-01 references
+    at_cust = AppTest.from_file(app_path)
+    at_cust.run()
+    at_cust.text_input[0].set_value("CUST0001").run()
+    at_cust.button[0].click().run()
+    at_cust.session_state["messages"] = [{"role": "user", "content": "where is your office"}, sample_msg]
+    at_cust.run()
+    assert not any("RW-POL-01" in m.value for m in at_cust.markdown)
+    assert not any("RW-POL-01" in c.value for c in at_cust.caption)
+    assert not any("Sources" in e.label for e in at_cust.expander)
+
+    # Support Agent SHOULD see Demo Support Agent label, Sources expander, and RW-POL-01
+    at_agent = AppTest.from_file(app_path)
+    at_agent.run()
+    at_agent.radio[0].set_value("Support Agent").run()
+    at_agent.button[0].click().run()
+    at_agent.session_state["messages"] = [{"role": "user", "content": "where is your office"}, sample_msg]
+    at_agent.run()
+    assert any("Demo Support Agent" in m.value for m in at_agent.markdown)
+    assert any("RW-POL-01" in m.value for m in at_agent.markdown)
+    assert any("RW-POL-01" in c.value for c in at_agent.caption)
+    assert any("Sources (1)" == e.label for e in at_agent.expander)
+
+
+
