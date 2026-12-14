@@ -132,11 +132,29 @@ def test_composite_calculation_workflows_real_db(agent_registry: ToolRegistry) -
     assert dmg.calculations[0]["result"]["is_confirmed_charge"] is False
     assert dmg.payload["claims"][0]["description"]["untrusted_data"] is True
 
-    # Deposit & Rental workflows
+    # Deposit & Rental workflows + JSON serializability (Requirement 19)
     dep = agent_registry.execute_tool("analyze_booking_deposit", {"booking_id": "B-0001"})
     assert dep.success is True
-    assert dep.calculations[0]["result"]["is_mandatory"] is False
+    assert dep.calculations[0]["intermediate_values"]["is_mandatory"] is False
 
     rental = agent_registry.execute_tool("analyze_booking_rental_charge", {"booking_id": "B-0013"})
     assert rental.success is True
     assert rental.calculations[0]["contractual_calculation"]["base_rental_charge"] == "700.00"
+
+    import json
+    for outcome in (ref, late_ok, late_fee, dmg, dep, rental):
+        json.dumps(outcome.payload)
+        json.dumps(outcome.sources)
+        json.dumps(outcome.calculations)
+
+
+def test_permission_check_enforced_even_if_registry_dict_tampered() -> None:
+    _require_real_db()
+    from ridewise_assist.access_control import AuthorizationError
+    reg = ToolRegistry(create_session("customer", "CUST0001"))
+    # Simulate an internal tampering bug trying to expose an agent spec on a customer registry
+    agent_spec = reg._build_all_specs()["get_booking_status_summary"]
+    reg._tools["get_booking_status_summary"] = agent_spec
+    with pytest.raises(AuthorizationError):
+        reg.execute_tool("get_booking_status_summary", {})
+

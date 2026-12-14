@@ -1,4 +1,4 @@
-"""Role-aware tool registry and composite business calculation workflows.
+"""Role-aware tool registry delegating to repository, policy_service, and business_workflows.
 
 Every tool exposed to the NeoStats LLM:
 - Uses the trusted ``SessionContext`` created by ``access_control.py``.
@@ -19,22 +19,17 @@ from ridewise_assist.access_control import (
     AuthorizationError,
     SessionContext,
     UserRole,
-    require_customer,
-    require_support_agent,
     require_valid_session,
 )
-from ridewise_assist.calculators import (
-    CalculationError,
-    aggregate_successful_booking_payments,
-    calculate_damage_charge,
-    calculate_late_return_fee,
-    calculate_low_battery_fee,
-    calculate_refund_entitlement,
-    calculate_rental_charge,
-    calculate_security_deposit,
-    parse_utc_timestamp,
-    reconcile_refund,
+from ridewise_assist.business_workflows import (
+    analyze_booking_battery_fee,
+    analyze_booking_damage_charge,
+    analyze_booking_deposit,
+    analyze_booking_late_fee,
+    analyze_booking_refund,
+    analyze_booking_rental_charge,
 )
+from ridewise_assist.calculators import CalculationError
 from ridewise_assist.policy_service import load_policy_knowledge_base, search_policies
 from ridewise_assist.repository import (
     RepositoryValidationError,
@@ -57,7 +52,6 @@ from ridewise_assist.repository import (
 )
 
 MAX_ARG_STRING_LENGTH = 500
-EV_VEHICLE_TYPES: frozenset[str] = frozenset({"EV_SCOOTER", "EV_BIKE"})
 
 
 class ToolValidationError(ValueError):
@@ -98,11 +92,6 @@ class ToolSpec:
                 "parameters": self.parameters_schema,
             },
         }
-
-
-# ---------------------------------------------------------------------------
-# Strict argument validators & serialization helpers
-# ---------------------------------------------------------------------------
 
 
 def _json_safe(obj: Any) -> Any:
@@ -178,11 +167,6 @@ def _dedup_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
             seen.add(key)
             out.append(s)
     return out
-
-
-# ---------------------------------------------------------------------------
-# Tool Registry
-# ---------------------------------------------------------------------------
 
 
 class ToolRegistry:
@@ -263,10 +247,6 @@ class ToolRegistry:
                 error=str(exc),
             )
 
-    # -----------------------------------------------------------------------
-    # Shared policy handler
-    # -----------------------------------------------------------------------
-
     def _handle_search_policies(
         self, session: SessionContext, args: dict[str, Any]
     ) -> ToolExecutionOutcome:
@@ -327,10 +307,6 @@ class ToolRegistry:
             sources=_dedup_sources(sources),
         )
 
-    # -----------------------------------------------------------------------
-    # Customer & Agent repository wrappers
-    # -----------------------------------------------------------------------
-
     def _wrap_repo_result(
         self,
         tool_name: str,
@@ -354,440 +330,27 @@ class ToolRegistry:
             error=res.get("error"),
         )
 
-    # -----------------------------------------------------------------------
-    # Composite Business Calculation Workflows (Part 3D)
-    # -----------------------------------------------------------------------
-
-    def _fetch_booking_and_payments(
-        self, session: SessionContext, booking_id: str, *, for_agent: bool
-    ) -> tuple[dict[str, Any] | None, list[dict[str, Any]] | None, str | None]:
-        if for_agent:
-            require_support_agent(session)
-            b_res = get_booking_details_for_agent(session, booking_id, db_path=self._db_path)
-            if not b_res["success"]:
-                return None, None, b_res.get("error") or "Booking not found."
-            p_res = get_booking_payments_for_agent(session, booking_id, db_path=self._db_path)
-            txs = p_res["data"]["transactions"] if p_res["success"] else []
-            return b_res["data"], txs, None
-
-        require_customer(session)
-        b_res = get_my_booking_details(session, booking_id, db_path=self._db_path)
-        if not b_res["success"]:
-            return None, None, b_res.get("error") or "Booking not found."
-        p_res = get_my_booking_payments(session, booking_id, db_path=self._db_path)
-        txs = p_res["data"] if p_res["success"] else []
-        return b_res["data"], txs, None
-
-    def _workflow_refund(
-        self, session: SessionContext, args: dict[str, Any], *, for_agent: bool, tool_name: str
+    def _wrap_workflow_result(
+        self,
+        tool_name: str,
+        wf_res: dict[str, Any],
     ) -> ToolExecutionOutcome:
-        bid = args["booking_id"].upper()
-        booking, txs, err = self._fetch_booking_and_payments(session, bid, for_agent=for_agent)
-        if booking is None or txs is None:
-            return ToolExecutionOutcome(
-                tool_name=tool_name,
-                success=False,
-                payload={"success": False, "error": err},
-                error=err,
-            )
-
-        status = booking["booking_status"]
-        if status not in {"CNL_U", "CNL_S", "NSH"}:
-            return ToolExecutionOutcome(
-                tool_name=tool_name,
-                success=True,
-                payload={
-                    "success": True,
-                    "booking_id": bid,
-                    "booking_status": status,
-                    "refund_applicable": False,
-                    "message": (
-                        f"Booking {bid} currently has status '{status}', not a cancellation "
-                        "(CNL_U/CNL_S) or no-show (NSH)."
-                    ),
-                },
-                sources=[{"type": "database", "table": "bookings", "record_reference": bid}],
-            )
-
-        ent = calculate_refund_entitlement(
-            booking_status=status,
-            booked_at=booking["booked_at_utc"].replace(" UTC", ""),
-            scheduled_start=booking["scheduled_start_utc"].replace(" UTC", ""),
-            cancelled_at=(
-                booking["cancelled_at_utc"].replace(" UTC", "")
-                if booking["cancelled_at_utc"]
-                else None
-            ),
-            payment_rows=txs,
-        )
-        rec = reconcile_refund(ent, txs)
-
-        calc_record = {
-            "category": "refund_entitlement_and_reconciliation",
-            "formula": "refund = paid_booking_success * slab_pct; proportional_gst = paid_gst * slab_pct",
-            "policy_document_id": ent.policy_document_id,
-            "policy_version": ent.policy_version,
-            "inputs": {
-                "booking_id": bid,
-                "booking_status": status,
-                "booked_at_utc": ent.booked_at_utc,
-                "booked_at_ist": ent.booked_at_ist,
-                "scheduled_start_utc": ent.scheduled_start_utc,
-                "cancelled_at_utc": ent.cancelled_at_utc,
-                "paid_rental_amount_ex_gst": str(ent.paid_rental_amount_ex_gst),
-                "paid_gst_amount": str(ent.paid_gst_amount),
-            },
-            "entitlement": _json_safe(ent.to_dict()),
-            "actual_recorded_reconciliation": _json_safe(rec.to_dict()),
-        }
         return ToolExecutionOutcome(
             tool_name=tool_name,
-            success=True,
-            payload={"success": True, "booking_id": bid, **calc_record},
-            sources=[
-                {"type": "database", "table": "bookings", "record_reference": bid},
-                {"type": "database", "table": "payments", "record_reference": bid},
+            success=bool(wf_res.get("success")),
+            payload=_json_safe(
                 {
-                    "type": "policy",
-                    "document_id": ent.policy_document_id,
-                    "section": "Annexure 1" if ent.policy_version == "v2" else "1",
-                    "page": 2 if ent.policy_version == "v2" else 1,
-                },
-            ],
-            calculations=[calc_record],
-        )
-
-    def _workflow_late_fee(
-        self, session: SessionContext, args: dict[str, Any], *, for_agent: bool, tool_name: str
-    ) -> ToolExecutionOutcome:
-        bid = args["booking_id"].upper()
-        booking, _, err = self._fetch_booking_and_payments(session, bid, for_agent=for_agent)
-        if booking is None:
-            return ToolExecutionOutcome(
-                tool_name=tool_name,
-                success=False,
-                payload={"success": False, "error": err},
-                error=err,
-            )
-
-        actual_return = booking.get("actual_return_at_utc")
-        if not actual_return:
-            return ToolExecutionOutcome(
-                tool_name=tool_name,
-                success=True,
-                needs_clarification=True,
-                payload={
-                    "success": True,
-                    "booking_id": bid,
-                    "booking_status": booking["booking_status"],
-                    "needs_clarification": True,
-                    "message": (
-                        f"Cannot determine late-return fee for {bid}: actual_return_at is not recorded "
-                        f"(booking status: {booking['booking_status']})."
-                    ),
-                },
-                sources=[{"type": "database", "table": "bookings", "record_reference": bid}],
-            )
-
-        tier = (
-            booking["customer_summary"]["customer_tier"]
-            if for_agent
-            else booking["customer_tier"]
-        )
-        hourly_rate = booking["vehicle"]["hourly_rate"]
-        late_res = calculate_late_return_fee(
-            scheduled_end=booking["scheduled_end_utc"].replace(" UTC", ""),
-            actual_return_at=actual_return.replace(" UTC", ""),
-            hourly_rate=hourly_rate,
-            customer_tier=tier,
-        )
-        calc_record = {
-            "category": "late_return_fee",
-            "formula": "billable_hours * 1.5 * hourly_rate (+ 18% GST); GOLD <= 30m inclusive grace",
-            "policy_document_id": "RW-POL-04",
-            "inputs": {
-                "booking_id": bid,
-                "customer_tier": tier,
-                "hourly_rate": str(hourly_rate),
-                "scheduled_end_utc": booking["scheduled_end_utc"],
-                "actual_return_at_utc": actual_return,
-            },
-            "result": _json_safe(late_res.to_dict()),
-        }
-        return ToolExecutionOutcome(
-            tool_name=tool_name,
-            success=True,
-            payload={"success": True, "booking_id": bid, **calc_record},
-            sources=[
-                {"type": "database", "table": "bookings", "record_reference": bid},
-                {"type": "database", "table": "vehicles", "record_reference": booking["vehicle"]["vehicle_id"]},
-                {"type": "policy", "document_id": "RW-POL-04", "section": "1 & Annexure A", "page": 3},
-            ],
-            calculations=[calc_record],
-        )
-
-    def _workflow_battery_fee(
-        self, session: SessionContext, args: dict[str, Any], *, for_agent: bool, tool_name: str
-    ) -> ToolExecutionOutcome:
-        bid = args["booking_id"].upper()
-        booking, _, err = self._fetch_booking_and_payments(session, bid, for_agent=for_agent)
-        if booking is None:
-            return ToolExecutionOutcome(
-                tool_name=tool_name,
-                success=False,
-                payload={"success": False, "error": err},
-                error=err,
-            )
-
-        vehicle_type = booking["vehicle"]["vehicle_type"]
-        is_ev = vehicle_type in EV_VEHICLE_TYPES
-        if not is_ev:
-            res = calculate_low_battery_fee(None, is_ev=False)
-            calc_record = {
-                "category": "ev_low_battery_fee",
-                "policy_document_id": "RW-POL-04",
-                "inputs": {"booking_id": bid, "vehicle_type": vehicle_type, "is_ev": False},
-                "result": _json_safe(res.to_dict()),
-            }
-            return ToolExecutionOutcome(
-                tool_name=tool_name,
-                success=True,
-                payload={"success": True, "booking_id": bid, **calc_record},
-                sources=[{"type": "database", "table": "bookings", "record_reference": bid}],
-                calculations=[calc_record],
-            )
-
-        db_pct = booking.get("return_battery_pct")
-        pct = db_pct if db_pct is not None else args.get("return_battery_pct")
-        if pct is None:
-            return ToolExecutionOutcome(
-                tool_name=tool_name,
-                success=True,
-                needs_clarification=True,
-                payload={
-                    "success": True,
-                    "booking_id": bid,
-                    "vehicle_type": vehicle_type,
-                    "needs_clarification": True,
-                    "missing_input": "return_battery_pct",
-                    "message": (
-                        f"Booking {bid} is for an EV ({vehicle_type}), and return_battery_pct is not "
-                        "recorded in the database. Please provide the return battery percentage (0-100)."
-                    ),
-                },
-                sources=[{"type": "database", "table": "bookings", "record_reference": bid}],
-            )
-
-        res = calculate_low_battery_fee(pct, is_ev=True)
-        calc_record = {
-            "category": "ev_low_battery_fee",
-            "formula": "₹150 flat (+ 18% GST) if battery < 10%; ₹0 if >= 10%",
-            "policy_document_id": "RW-POL-04",
-            "inputs": {
-                "booking_id": bid,
-                "vehicle_type": vehicle_type,
-                "return_battery_pct": pct,
-                "battery_source": "database" if db_pct is not None else "user_provided",
-            },
-            "result": _json_safe(res.to_dict()),
-        }
-        return ToolExecutionOutcome(
-            tool_name=tool_name,
-            success=True,
-            payload={"success": True, "booking_id": bid, **calc_record},
-            sources=[
-                {"type": "database", "table": "bookings", "record_reference": bid},
-                {"type": "policy", "document_id": "RW-POL-04", "section": "2", "page": 2},
-                {"type": "policy", "document_id": "RW-POL-05", "section": "Figure 2", "page": 2},
-            ],
-            calculations=[calc_record],
-        )
-
-    def _workflow_damage_charge(
-        self, session: SessionContext, args: dict[str, Any], *, for_agent: bool, tool_name: str
-    ) -> ToolExecutionOutcome:
-        bid = args.get("booking_id")
-        rid = args.get("report_id")
-        if not bid and not rid:
-            return ToolExecutionOutcome(
-                tool_name=tool_name,
-                success=True,
-                needs_clarification=True,
-                payload={
-                    "success": True,
-                    "needs_clarification": True,
-                    "message": "Please specify a booking_id or report_id to analyze a damage claim.",
-                },
-            )
-
-        bid_norm = bid.upper() if bid else None
-        rid_norm = rid.upper() if rid else None
-
-        if for_agent:
-            require_support_agent(session)
-            dmg_res = get_damage_reports_for_agent(
-                session, booking_id=bid_norm, limit=100, db_path=self._db_path
-            )
-        else:
-            require_customer(session)
-            dmg_res = get_my_damage_reports(session, booking_id=bid_norm, db_path=self._db_path)
-
-        if not dmg_res["success"]:
-            return ToolExecutionOutcome(
-                tool_name=tool_name,
-                success=False,
-                payload={"success": False, "error": dmg_res.get("error")},
-                error=dmg_res.get("error"),
-            )
-
-        reports = dmg_res["data"] or []
-        if rid_norm:
-            reports = [r for r in reports if r["report_id"] == rid_norm]
-
-        if not reports:
-            return ToolExecutionOutcome(
-                tool_name=tool_name,
-                success=False,
-                payload={"success": False, "error": "No matching damage report found."},
-                error="No matching damage report found.",
-            )
-
-        analyzed: list[dict[str, Any]] = []
-        calcs: list[dict[str, Any]] = []
-        sources: list[dict[str, Any]] = [
-            {"type": "policy", "document_id": "RW-POL-04", "section": "3", "page": 2}
-        ]
-        for rep in reports:
-            dmg_calc = calculate_damage_charge(rep["claim_status"], rep["assessed_cost"])
-            calc_entry = {
-                "category": "damage_charge",
-                "formula": "CHARGED -> assessed_cost + 18% GST; OPEN/DISPUTED/WAIVED -> ₹0 confirmed",
-                "policy_document_id": "RW-POL-04",
-                "inputs": {
-                    "report_id": rep["report_id"],
-                    "booking_id": rep["booking_id"],
-                    "claim_status": rep["claim_status"],
-                    "assessed_cost": str(rep["assessed_cost"]),
-                },
-                "result": _json_safe(dmg_calc.to_dict()),
-            }
-            calcs.append(calc_entry)
-            analyzed.append(
-                {
-                    "report_id": rep["report_id"],
-                    "booking_id": rep["booking_id"],
-                    "damage_category": rep["damage_category"],
-                    "severity": rep["severity"],
-                    "description": rep["description"],
-                    "calculation": calc_entry,
+                    "success": wf_res.get("success"),
+                    "data": wf_res.get("data"),
+                    "needs_clarification": wf_res.get("needs_clarification", False),
+                    "error": wf_res.get("error"),
                 }
-            )
-            sources.append(
-                {"type": "database", "table": "damage_reports", "record_reference": rep["report_id"]}
-            )
-
-        return ToolExecutionOutcome(
-            tool_name=tool_name,
-            success=True,
-            payload={"success": True, "claims": analyzed},
-            sources=_dedup_sources(sources),
-            calculations=calcs,
+            ),
+            sources=list(wf_res.get("sources", [])),
+            calculations=list(wf_res.get("calculations", [])),
+            needs_clarification=bool(wf_res.get("needs_clarification", False)),
+            error=wf_res.get("error"),
         )
-
-    def _workflow_deposit(
-        self, session: SessionContext, args: dict[str, Any], *, for_agent: bool, tool_name: str
-    ) -> ToolExecutionOutcome:
-        bid = args["booking_id"].upper()
-        booking, txs, err = self._fetch_booking_and_payments(session, bid, for_agent=for_agent)
-        if booking is None or txs is None:
-            return ToolExecutionOutcome(
-                tool_name=tool_name,
-                success=False,
-                payload={"success": False, "error": err},
-                error=err,
-            )
-
-        start_dt = parse_utc_timestamp(booking["scheduled_start_utc"].replace(" UTC", ""), "scheduled_start")
-        end_dt = parse_utc_timestamp(booking["scheduled_end_utc"].replace(" UTC", ""), "scheduled_end")
-        total_seconds = int((end_dt - start_dt).total_seconds())
-        duration_hours = max(2, total_seconds // 3600)
-
-        v_type = booking["vehicle"]["vehicle_type"]
-        dep_res = calculate_security_deposit(v_type, duration_hours, payment_rows=txs)
-        calc_record = {
-            "category": "security_deposit",
-            "formula": "BIKE/EV_BIKE -> eligible up to ₹1000; SCOOTER/EV_SCOOTER >=24h -> eligible up to ₹500; 0% GST; optional collection",
-            "policy_document_id": "RW-POL-01",
-            "inputs": {
-                "booking_id": bid,
-                "vehicle_type": v_type,
-                "duration_hours": duration_hours,
-            },
-            "result": _json_safe(dep_res.to_dict()),
-        }
-        return ToolExecutionOutcome(
-            tool_name=tool_name,
-            success=True,
-            payload={"success": True, "booking_id": bid, **calc_record},
-            sources=[
-                {"type": "database", "table": "bookings", "record_reference": bid},
-                {"type": "database", "table": "payments", "record_reference": bid},
-                {"type": "policy", "document_id": "RW-POL-01", "section": "5", "page": 2},
-            ],
-            calculations=[calc_record],
-        )
-
-    def _workflow_rental_charge(
-        self, session: SessionContext, args: dict[str, Any], *, for_agent: bool, tool_name: str
-    ) -> ToolExecutionOutcome:
-        bid = args["booking_id"].upper()
-        booking, txs, err = self._fetch_booking_and_payments(session, bid, for_agent=for_agent)
-        if booking is None or txs is None:
-            return ToolExecutionOutcome(
-                tool_name=tool_name,
-                success=False,
-                payload={"success": False, "error": err},
-                error=err,
-            )
-
-        start_dt = parse_utc_timestamp(booking["scheduled_start_utc"].replace(" UTC", ""), "scheduled_start")
-        end_dt = parse_utc_timestamp(booking["scheduled_end_utc"].replace(" UTC", ""), "scheduled_end")
-        duration_hours = int((end_dt - start_dt).total_seconds()) // 3600
-
-        hourly_rate = booking["vehicle"]["hourly_rate"]
-        daily_rate = booking["vehicle"]["daily_rate"]
-        rental_res = calculate_rental_charge(duration_hours, hourly_rate, daily_rate)
-        paid_summary = aggregate_successful_booking_payments(txs)
-
-        calc_record = {
-            "category": "rental_charge",
-            "formula": "floor(H/24)*daily_rate + min((H%24)*hourly_rate, daily_rate) + 18% GST",
-            "policy_document_id": "RW-POL-01",
-            "inputs": {
-                "booking_id": bid,
-                "duration_hours": duration_hours,
-                "hourly_rate": str(hourly_rate),
-                "daily_rate": str(daily_rate),
-            },
-            "contractual_calculation": _json_safe(rental_res.to_dict()),
-            "actual_booking_payments_recorded": _json_safe(paid_summary.to_dict()),
-        }
-        return ToolExecutionOutcome(
-            tool_name=tool_name,
-            success=True,
-            payload={"success": True, "booking_id": bid, **calc_record},
-            sources=[
-                {"type": "database", "table": "bookings", "record_reference": bid},
-                {"type": "database", "table": "vehicles", "record_reference": booking["vehicle"]["vehicle_id"]},
-                {"type": "database", "table": "payments", "record_reference": bid},
-                {"type": "policy", "document_id": "RW-POL-01", "section": "4", "page": 1},
-            ],
-            calculations=[calc_record],
-        )
-
-    # -----------------------------------------------------------------------
-    # Registry specs builder
-    # -----------------------------------------------------------------------
 
     def _build_all_specs(self) -> dict[str, ToolSpec]:
         both = frozenset({UserRole.CUSTOMER, UserRole.SUPPORT_AGENT})
@@ -912,7 +475,7 @@ class ToolRegistry:
                     record_ref=(a["booking_id"].upper() if a.get("booking_id") else s.customer_id),
                 ),
             ),
-            # Customer calculation workflows
+            # Customer calculation workflows (delegating to business_workflows.py)
             ToolSpec(
                 name="analyze_my_booking_refund",
                 description="Compute policy refund entitlement and reconcile against recorded REFUND rows for one of the customer's bookings.",
@@ -925,21 +488,38 @@ class ToolRegistry:
                 allowed_roles=cust,
                 required_args=frozenset({"booking_id"}),
                 arg_validators={"booking_id": _val_non_empty_str("booking_id", 32)},
-                handler=lambda s, a: self._workflow_refund(s, a, for_agent=False, tool_name="analyze_my_booking_refund"),
+                handler=lambda s, a: self._wrap_workflow_result(
+                    "analyze_my_booking_refund",
+                    analyze_booking_refund(s, a["booking_id"], db_path=self._db_path),
+                ),
             ),
             ToolSpec(
                 name="analyze_my_booking_late_fee",
                 description="Compute late-return fee with tier grace rules for one of the customer's bookings.",
                 parameters_schema={
                     "type": "object",
-                    "properties": {"booking_id": {"type": "string"}},
+                    "properties": {
+                        "booking_id": {"type": "string"},
+                        "actual_return_at": {"type": "string", "description": "Optional UTC ISO timestamp if not yet recorded in DB."},
+                    },
                     "required": ["booking_id"],
                     "additionalProperties": False,
                 },
                 allowed_roles=cust,
                 required_args=frozenset({"booking_id"}),
-                arg_validators={"booking_id": _val_non_empty_str("booking_id", 32)},
-                handler=lambda s, a: self._workflow_late_fee(s, a, for_agent=False, tool_name="analyze_my_booking_late_fee"),
+                arg_validators={
+                    "booking_id": _val_non_empty_str("booking_id", 32),
+                    "actual_return_at": _val_optional_str("actual_return_at", 40),
+                },
+                handler=lambda s, a: self._wrap_workflow_result(
+                    "analyze_my_booking_late_fee",
+                    analyze_booking_late_fee(
+                        s,
+                        a["booking_id"],
+                        actual_return_at=a.get("actual_return_at"),
+                        db_path=self._db_path,
+                    ),
+                ),
             ),
             ToolSpec(
                 name="analyze_my_booking_battery_fee",
@@ -959,7 +539,15 @@ class ToolRegistry:
                     "booking_id": _val_non_empty_str("booking_id", 32),
                     "return_battery_pct": _val_optional_int_range("return_battery_pct", 0, 100),
                 },
-                handler=lambda s, a: self._workflow_battery_fee(s, a, for_agent=False, tool_name="analyze_my_booking_battery_fee"),
+                handler=lambda s, a: self._wrap_workflow_result(
+                    "analyze_my_booking_battery_fee",
+                    analyze_booking_battery_fee(
+                        s,
+                        a["booking_id"],
+                        return_battery_pct=a.get("return_battery_pct"),
+                        db_path=self._db_path,
+                    ),
+                ),
             ),
             ToolSpec(
                 name="analyze_my_booking_damage_charge",
@@ -978,7 +566,15 @@ class ToolRegistry:
                     "booking_id": _val_optional_str("booking_id", 32),
                     "report_id": _val_optional_str("report_id", 32),
                 },
-                handler=lambda s, a: self._workflow_damage_charge(s, a, for_agent=False, tool_name="analyze_my_booking_damage_charge"),
+                handler=lambda s, a: self._wrap_workflow_result(
+                    "analyze_my_booking_damage_charge",
+                    analyze_booking_damage_charge(
+                        s,
+                        booking_id=a.get("booking_id"),
+                        report_id=a.get("report_id"),
+                        db_path=self._db_path,
+                    ),
+                ),
             ),
             ToolSpec(
                 name="analyze_my_booking_deposit",
@@ -992,7 +588,10 @@ class ToolRegistry:
                 allowed_roles=cust,
                 required_args=frozenset({"booking_id"}),
                 arg_validators={"booking_id": _val_non_empty_str("booking_id", 32)},
-                handler=lambda s, a: self._workflow_deposit(s, a, for_agent=False, tool_name="analyze_my_booking_deposit"),
+                handler=lambda s, a: self._wrap_workflow_result(
+                    "analyze_my_booking_deposit",
+                    analyze_booking_deposit(s, a["booking_id"], db_path=self._db_path),
+                ),
             ),
             ToolSpec(
                 name="analyze_my_booking_rental_charge",
@@ -1006,7 +605,10 @@ class ToolRegistry:
                 allowed_roles=cust,
                 required_args=frozenset({"booking_id"}),
                 arg_validators={"booking_id": _val_non_empty_str("booking_id", 32)},
-                handler=lambda s, a: self._workflow_rental_charge(s, a, for_agent=False, tool_name="analyze_my_booking_rental_charge"),
+                handler=lambda s, a: self._wrap_workflow_result(
+                    "analyze_my_booking_rental_charge",
+                    analyze_booking_rental_charge(s, a["booking_id"], db_path=self._db_path),
+                ),
             ),
             # C. Support-agent tools (get_customer_contact_for_agent intentionally excluded)
             ToolSpec(
@@ -1238,7 +840,7 @@ class ToolRegistry:
                     get_kyc_status_summary(s, db_path=self._db_path),
                 ),
             ),
-            # Support-agent calculation workflows
+            # Support-agent calculation workflows (delegating to business_workflows.py)
             ToolSpec(
                 name="analyze_booking_refund",
                 description="Compute policy refund entitlement and reconcile against recorded REFUND rows for any booking_id.",
@@ -1251,21 +853,38 @@ class ToolRegistry:
                 allowed_roles=agent,
                 required_args=frozenset({"booking_id"}),
                 arg_validators={"booking_id": _val_non_empty_str("booking_id", 32)},
-                handler=lambda s, a: self._workflow_refund(s, a, for_agent=True, tool_name="analyze_booking_refund"),
+                handler=lambda s, a: self._wrap_workflow_result(
+                    "analyze_booking_refund",
+                    analyze_booking_refund(s, a["booking_id"], db_path=self._db_path),
+                ),
             ),
             ToolSpec(
                 name="analyze_booking_late_fee",
                 description="Compute late-return fee with tier grace rules for any booking_id.",
                 parameters_schema={
                     "type": "object",
-                    "properties": {"booking_id": {"type": "string"}},
+                    "properties": {
+                        "booking_id": {"type": "string"},
+                        "actual_return_at": {"type": "string", "description": "Optional UTC ISO timestamp if not yet recorded in DB."},
+                    },
                     "required": ["booking_id"],
                     "additionalProperties": False,
                 },
                 allowed_roles=agent,
                 required_args=frozenset({"booking_id"}),
-                arg_validators={"booking_id": _val_non_empty_str("booking_id", 32)},
-                handler=lambda s, a: self._workflow_late_fee(s, a, for_agent=True, tool_name="analyze_booking_late_fee"),
+                arg_validators={
+                    "booking_id": _val_non_empty_str("booking_id", 32),
+                    "actual_return_at": _val_optional_str("actual_return_at", 40),
+                },
+                handler=lambda s, a: self._wrap_workflow_result(
+                    "analyze_booking_late_fee",
+                    analyze_booking_late_fee(
+                        s,
+                        a["booking_id"],
+                        actual_return_at=a.get("actual_return_at"),
+                        db_path=self._db_path,
+                    ),
+                ),
             ),
             ToolSpec(
                 name="analyze_booking_battery_fee",
@@ -1285,7 +904,15 @@ class ToolRegistry:
                     "booking_id": _val_non_empty_str("booking_id", 32),
                     "return_battery_pct": _val_optional_int_range("return_battery_pct", 0, 100),
                 },
-                handler=lambda s, a: self._workflow_battery_fee(s, a, for_agent=True, tool_name="analyze_booking_battery_fee"),
+                handler=lambda s, a: self._wrap_workflow_result(
+                    "analyze_booking_battery_fee",
+                    analyze_booking_battery_fee(
+                        s,
+                        a["booking_id"],
+                        return_battery_pct=a.get("return_battery_pct"),
+                        db_path=self._db_path,
+                    ),
+                ),
             ),
             ToolSpec(
                 name="analyze_booking_damage_charge",
@@ -1304,7 +931,15 @@ class ToolRegistry:
                     "booking_id": _val_optional_str("booking_id", 32),
                     "report_id": _val_optional_str("report_id", 32),
                 },
-                handler=lambda s, a: self._workflow_damage_charge(s, a, for_agent=True, tool_name="analyze_booking_damage_charge"),
+                handler=lambda s, a: self._wrap_workflow_result(
+                    "analyze_booking_damage_charge",
+                    analyze_booking_damage_charge(
+                        s,
+                        booking_id=a.get("booking_id"),
+                        report_id=a.get("report_id"),
+                        db_path=self._db_path,
+                    ),
+                ),
             ),
             ToolSpec(
                 name="analyze_booking_deposit",
@@ -1318,7 +953,10 @@ class ToolRegistry:
                 allowed_roles=agent,
                 required_args=frozenset({"booking_id"}),
                 arg_validators={"booking_id": _val_non_empty_str("booking_id", 32)},
-                handler=lambda s, a: self._workflow_deposit(s, a, for_agent=True, tool_name="analyze_booking_deposit"),
+                handler=lambda s, a: self._wrap_workflow_result(
+                    "analyze_booking_deposit",
+                    analyze_booking_deposit(s, a["booking_id"], db_path=self._db_path),
+                ),
             ),
             ToolSpec(
                 name="analyze_booking_rental_charge",
@@ -1332,7 +970,10 @@ class ToolRegistry:
                 allowed_roles=agent,
                 required_args=frozenset({"booking_id"}),
                 arg_validators={"booking_id": _val_non_empty_str("booking_id", 32)},
-                handler=lambda s, a: self._workflow_rental_charge(s, a, for_agent=True, tool_name="analyze_booking_rental_charge"),
+                handler=lambda s, a: self._wrap_workflow_result(
+                    "analyze_booking_rental_charge",
+                    analyze_booking_rental_charge(s, a["booking_id"], db_path=self._db_path),
+                ),
             ),
         ]
         return {spec.name: spec for spec in specs}

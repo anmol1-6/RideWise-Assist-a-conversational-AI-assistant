@@ -306,7 +306,7 @@ def test_llm_failure_after_retrieval_preserves_grounded_evidence() -> None:
     assert "retrieved relevant RideWise evidence" in out["answer"]
 
 
-def test_json_plan_fallback_when_endpoint_rejects_native_tools() -> None:
+def test_json_plan_fallback_and_strict_validation() -> None:
     _require_real_db()
     session = create_session("customer", "CUST0001")
     client = _make_mock_client(
@@ -321,3 +321,46 @@ def test_json_plan_fallback_when_endpoint_rejects_native_tools() -> None:
     assert out["success"] is True
     assert "CUST0001" in out["answer"]
     assert out["tool_calls"][0]["tool_name"] == "get_my_profile"
+
+    # Extra unknown field in json_plan must be strictly rejected
+    bad_plan_client = _make_mock_client(
+        [_text_turn(json.dumps({"action": "final_answer", "answer": "Hi", "extra": 1}))],
+        tool_mode="json_plan",
+    )
+    bad_out = process_user_query(session, [], "Hi", llm_client=bad_plan_client)
+    assert bad_out["success"] is False
+    assert "Unexpected field" in bad_out["error"]
+
+    # Plain non-JSON prose in json_plan mode must be rejected (no partial/unvalidated acceptance)
+    prose_client = _make_mock_client([_text_turn("Just plain text")], tool_mode="json_plan")
+    prose_out = process_user_query(session, [], "Hi", llm_client=prose_client)
+    assert prose_out["success"] is False
+    assert "Malformed JSON" in prose_out["error"]
+
+
+def test_unknown_tool_and_missing_api_config_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _require_real_db()
+    session = create_session("customer", "CUST0001")
+
+    # Unknown tool requested by model is rejected cleanly and reported in tool_calls
+    unknown_client = _make_mock_client(
+        [
+            _tool_turn([("execute_python_code", {"code": "import os"})]),
+            _text_turn("I cannot run arbitrary code."),
+        ]
+    )
+    unk_out = process_user_query(session, [], "Run python", llm_client=unknown_client)
+    assert unk_out["success"] is True
+    assert unk_out["tool_calls"][0]["success"] is False
+    assert "not available" in unk_out["tool_calls"][0]["error"]
+
+    # Missing API configuration fails safely without crashing
+    monkeypatch.delenv("NEOSTATS_BASE_URL", raising=False)
+    monkeypatch.delenv("NEOSTATS_API_KEY", raising=False)
+    monkeypatch.delenv("NEOSTATS_MODEL", raising=False)
+    no_cfg = process_user_query(session, [], "What is my tier?")
+    assert no_cfg["success"] is False
+    assert "not configured" in no_cfg["answer"]
+    assert "NEOSTATS_BASE_URL" in no_cfg["error"]

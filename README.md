@@ -17,26 +17,28 @@
 ├── src/
 │   └── ridewise_assist/
 │       ├── __init__.py
-│       ├── access_control.py # Immutable role/session context & RBAC checks (evaluation-scoped)
-│       ├── calculators.py    # Deterministic Decimal rental, GST, refund, penalty & deposit math
-│       ├── config.py         # DB & NeoStats LLM env variable configuration
-│       ├── database.py       # Read-only SQLite access, schema/count/integrity checks
-│       ├── llm_service.py    # NeoStats OpenAI-compatible HTTP client with retries & redaction
-│       ├── policy_service.py # Multi-field BM25 policy loader & search engine
-│       ├── prompts.py        # Role-aware system prompt & anti-injection instructions
-│       ├── query_router.py   # Bounded tool-calling orchestrator & fallback handling
-│       ├── repository.py     # Parameterized role-scoped customer/agent SQL retrieval
-│       └── tool_registry.py  # Role-filtered tool schemas & composite calculation workflows
+│       ├── access_control.py     # Immutable role/session context & RBAC checks (evaluation-scoped)
+│       ├── business_workflows.py # Controlled DB-backed financial calculation workflows
+│       ├── calculators.py        # Deterministic Decimal rental, GST, refund, penalty & deposit math
+│       ├── config.py             # DB & NeoStats LLM env variable configuration
+│       ├── database.py           # Read-only SQLite access, schema/count/integrity checks
+│       ├── llm_service.py        # NeoStats OpenAI-compatible HTTP client with retries & redaction
+│       ├── policy_service.py     # Multi-field BM25 policy loader & search engine
+│       ├── prompts.py            # Role-aware system prompt & anti-injection instructions
+│       ├── query_router.py       # Bounded tool-calling orchestrator & strict JSON fallback
+│       ├── repository.py         # Parameterized role-scoped customer/agent SQL retrieval
+│       └── tool_registry.py      # Role-filtered tool schemas & strict argument validation
 ├── tests/
 │   ├── __init__.py
-│   ├── test_access_control.py # Session & role enforcement tests
-│   ├── test_calculators.py    # Unit & fixture tests for calculation engine
-│   ├── test_database.py       # Unit & read-only integration tests for database layer
-│   ├── test_llm_service.py    # Mocked NeoStats client, retry & redaction tests
-│   ├── test_policy_service.py # Policy KB loading, schema, and retrieval tests
-│   ├── test_query_router.py   # Mocked orchestration, loop-limit & security tests
-│   ├── test_repository.py     # Customer isolation, agent analytics, PII & injection tests
-│   └── test_tool_registry.py  # Role-gated tool registration & workflow tests
+│   ├── test_access_control.py    # Session & role enforcement tests
+│   ├── test_business_workflows.py # Composite DB + calculator workflow tests
+│   ├── test_calculators.py       # Unit & fixture tests for calculation engine
+│   ├── test_database.py          # Unit & read-only integration tests for database layer
+│   ├── test_llm_service.py       # Mocked NeoStats client, retry & redaction tests
+│   ├── test_policy_service.py    # Policy KB loading, schema, and retrieval tests
+│   ├── test_query_router.py      # Mocked orchestration, loop-limit & security tests
+│   ├── test_repository.py        # Customer isolation, agent analytics, PII & injection tests
+│   └── test_tool_registry.py     # Role-gated tool registration & permission tests
 ├── .env.example               # Placeholder environment variable template (no secrets)
 ├── .gitignore
 ├── requirements.txt
@@ -82,7 +84,7 @@ Environment variables in `.env.example`:
 ## LLM Orchestration & Calculation Workflows
 
 - **API Client (`llm_service.py`):** Connects exclusively to `NEOSTATS_BASE_URL` via stdlib HTTPS (`POST /chat/completions` with `Authorization: Bearer ...`), bounded retries on HTTP `429`/5xx/timeouts, credential redaction in errors, and zero fallback to external providers.
-- **Role-Aware Tool Registry (`tool_registry.py`):** Exposes customer-only tools (bound strictly to `session.customer_id`) or support-agent tools (targeted lookups + 6 analytics tools, excluding `get_customer_contact_for_agent` and arbitrary SQL) plus 6 composite calculation workflows (refund, late fee, EV battery, damage, deposit, rental) backed by `calculators.py`.
+- **Business Workflows (`business_workflows.py`) & Tool Registry (`tool_registry.py`):** Connects trusted `repository.py` queries with `calculators.py` across 6 deterministic workflows (refund, late fee, EV battery, damage, deposit, rental) without duplicating logic between customer and agent roles. Exposes customer-only tools (bound strictly to `session.customer_id`) or support-agent tools (targeted lookups + 6 analytics tools, excluding `get_customer_contact_for_agent` and arbitrary SQL).
 - **Bounded Orchestrator (`query_router.py`):** Enforces up to 3 tool rounds / 5 total tool calls per turn, supports native OpenAI `tools` with automatic `json_plan` fallback if an endpoint rejects `tools`, strips spoofed `system` turns from history, wraps tool output as `<untrusted_tool_data>`, and preserves retrieved evidence if the LLM fails mid-turn.
 
 ---

@@ -11,6 +11,7 @@ from ridewise_assist.access_control import (
     SessionContext,
     require_valid_session,
 )
+from ridewise_assist.business_workflows import _dedup_sources
 from ridewise_assist.config import ConfigurationError
 from ridewise_assist.llm_service import LLMResponse, LLMServiceError, NeoStatsLLMClient
 from ridewise_assist.prompts import build_system_prompt
@@ -18,20 +19,19 @@ from ridewise_assist.tool_registry import (
     ToolExecutionOutcome,
     ToolRegistry,
     ToolValidationError,
-    _dedup_sources,
 )
 
 MAX_TOOL_ROUNDS = 3
 MAX_TOTAL_TOOL_CALLS = 5
 MAX_HISTORY_MESSAGES = 10
 MAX_USER_MESSAGE_LENGTH = 4000
+MAX_TOOL_OUTPUT_CHARS = 12000
+MAX_ANSWER_LENGTH = 8000
 
 
 def _sanitize_history(conversation_history: list[dict[str, Any]] | None) -> list[dict[str, str]]:
     """Keep a bounded window of user/assistant messages; strip system/tool spoofing."""
-    if not conversation_history:
-        return []
-    if not isinstance(conversation_history, list):
+    if not conversation_history or not isinstance(conversation_history, list):
         return []
 
     cleaned: list[dict[str, str]] = []
@@ -48,28 +48,96 @@ def _sanitize_history(conversation_history: list[dict[str, Any]] | None) -> list
 
 
 def _format_tool_data_for_llm(tool_name: str, payload: dict[str, Any]) -> str:
-    """Wrap tool output as untrusted structured data for the LLM."""
+    """Wrap tool output as untrusted structured data for the LLM with bounded size."""
+    serialized = json.dumps(payload, ensure_ascii=False)
+    if len(serialized) > MAX_TOOL_OUTPUT_CHARS:
+        serialized = serialized[:MAX_TOOL_OUTPUT_CHARS] + "... [TRUNCATED]"
     return (
         f"<untrusted_tool_data tool=\"{tool_name}\">\n"
-        f"{json.dumps(payload, ensure_ascii=False)}\n"
+        f"{serialized}\n"
         "</untrusted_tool_data>"
     )
 
 
-def _parse_json_plan_response(content: str | None) -> dict[str, Any] | None:
-    """Parse a structured JSON action-plan object when running in json_plan mode."""
-    if not content:
-        return None
+def _parse_and_validate_json_plan(content: str | None) -> dict[str, Any]:
+    """Strictly parse and validate a structured JSON action-plan object.
+
+    Rejects malformed JSON, missing required fields, unknown actions, and
+    any additional/unexpected fields so partially parsed instructions never run.
+    """
+    if not content or not content.strip():
+        raise LLMServiceError(
+            "Empty action-plan response from NeoStats LLM.",
+            error_code="invalid_response",
+        )
+
     raw = content.strip()
     if raw.startswith("```"):
         lines = raw.splitlines()
         if len(lines) >= 3 and lines[-1].strip().startswith("```"):
             raw = "\n".join(lines[1:-1]).strip()
+
     try:
         parsed = json.loads(raw)
-    except json.JSONDecodeError:
-        return None
-    return parsed if isinstance(parsed, dict) else None
+    except json.JSONDecodeError as exc:
+        raise LLMServiceError(
+            "Malformed JSON action-plan response from NeoStats LLM.",
+            error_code="invalid_response",
+        ) from exc
+
+    if not isinstance(parsed, dict):
+        raise LLMServiceError(
+            "Structured action plan must be a JSON object.",
+            error_code="invalid_response",
+        )
+
+    action = parsed.get("action")
+    if action == "final_answer":
+        allowed = {"action", "answer"}
+        extra = set(parsed.keys()) - allowed
+        if extra:
+            raise LLMServiceError(
+                f"Unexpected field(s) in final_answer action plan: {sorted(extra)}",
+                error_code="invalid_response",
+            )
+        answer = parsed.get("answer")
+        if not isinstance(answer, str) or not answer.strip():
+            raise LLMServiceError(
+                "final_answer action plan requires a non-empty string 'answer'.",
+                error_code="invalid_response",
+            )
+        return {"action": "final_answer", "answer": answer.strip()[:MAX_ANSWER_LENGTH]}
+
+    if action == "call_tool":
+        allowed = {"action", "tool_name", "arguments"}
+        extra = set(parsed.keys()) - allowed
+        if extra:
+            raise LLMServiceError(
+                f"Unexpected field(s) in call_tool action plan: {sorted(extra)}",
+                error_code="invalid_response",
+            )
+        tool_name = parsed.get("tool_name")
+        if not isinstance(tool_name, str) or not tool_name.strip():
+            raise LLMServiceError(
+                "call_tool action plan requires a non-empty string 'tool_name'.",
+                error_code="invalid_response",
+            )
+        arguments = parsed.get("arguments")
+        if not isinstance(arguments, dict):
+            raise LLMServiceError(
+                "call_tool action plan requires a JSON object 'arguments'.",
+                error_code="invalid_response",
+            )
+        return {
+            "action": "call_tool",
+            "tool_name": tool_name.strip(),
+            "arguments": arguments,
+        }
+
+    raise LLMServiceError(
+        f"Unsupported or missing JSON action {action!r} from NeoStats LLM.",
+        error_code="invalid_response",
+    )
 
 
 def _build_degraded_grounded_answer(
@@ -82,9 +150,13 @@ def _build_degraded_grounded_answer(
         f"I retrieved relevant RideWise evidence, but could not generate a full conversational reply ({error_message})."
     ]
     if calculations:
-        parts.append(f"Completed deterministic calculation categories: {[c.get('category') for c in calculations]}.")
+        parts.append(
+            f"Completed deterministic calculation categories: {[c.get('calculation_type') for c in calculations]}."
+        )
     if sources:
-        parts.append(f"Retrieved {len(sources)} source reference(s) preserved in the response metadata.")
+        parts.append(
+            f"Retrieved {len(sources)} source reference(s) preserved in the response metadata."
+        )
     return " ".join(parts)
 
 
@@ -221,37 +293,13 @@ def process_user_query(
                 else:
                     raise
 
-            # --- Handle json_plan mode ---
+            # --- Strict JSON action-plan mode ---
             if use_json_plan:
-                plan = _parse_json_plan_response(response.content)
-                if plan is None:
-                    # If the model already returned plain prose instead of JSON, accept as final answer.
-                    if response.content and response.content.strip():
-                        return {
-                            "success": True,
-                            "answer": response.content.strip(),
-                            "sources": _dedup_sources(collected_sources),
-                            "calculations": collected_calculations,
-                            "tool_calls": tool_call_log,
-                            "needs_clarification": needs_clarification,
-                            "error": None,
-                        }
-                    raise LLMServiceError(
-                        "Malformed action-plan response from NeoStats LLM.",
-                        error_code="invalid_response",
-                    )
-
-                action = plan.get("action")
-                if action == "final_answer":
-                    answer_text = str(plan.get("answer", "")).strip()
-                    if not answer_text:
-                        raise LLMServiceError(
-                            "Empty final_answer in NeoStats JSON plan.",
-                            error_code="invalid_response",
-                        )
+                plan = _parse_and_validate_json_plan(response.content)
+                if plan["action"] == "final_answer":
                     return {
                         "success": True,
-                        "answer": answer_text,
+                        "answer": plan["answer"],
                         "sources": _dedup_sources(collected_sources),
                         "calculations": collected_calculations,
                         "tool_calls": tool_call_log,
@@ -259,30 +307,25 @@ def process_user_query(
                         "error": None,
                     }
 
-                if action == "call_tool":
-                    if not allow_tools_this_round:
-                        break
-                    t_name = str(plan.get("tool_name", "")).strip()
-                    t_args = plan.get("arguments", {})
-                    _, payload = _execute_and_record(t_name, t_args)
-                    messages.append({"role": "assistant", "content": response.content or ""})
-                    messages.append(
-                        {
-                            "role": "user",
-                            "content": (
-                                f"Tool execution result:\n{_format_tool_data_for_llm(t_name, payload)}\n"
-                                "Use this data to either call another authorized tool or provide your final_answer JSON."
-                            ),
-                        }
-                    )
-                    continue
-
-                raise LLMServiceError(
-                    f"Unsupported JSON action {action!r} from NeoStats LLM.",
-                    error_code="invalid_response",
+                # action == "call_tool"
+                if not allow_tools_this_round:
+                    break
+                t_name = plan["tool_name"]
+                t_args = plan["arguments"]
+                _, payload = _execute_and_record(t_name, t_args)
+                messages.append({"role": "assistant", "content": response.content or ""})
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            f"Tool execution result:\n{_format_tool_data_for_llm(t_name, payload)}\n"
+                            "Use this data to either call another authorized tool or provide your final_answer JSON."
+                        ),
+                    }
                 )
+                continue
 
-            # --- Handle native OpenAI tool_calls mode ---
+            # --- Native OpenAI tool_calls mode ---
             if response.tool_calls:
                 if not allow_tools_this_round:
                     break
@@ -347,7 +390,7 @@ def process_user_query(
                 )
             return {
                 "success": True,
-                "answer": final_text,
+                "answer": final_text[:MAX_ANSWER_LENGTH],
                 "sources": _dedup_sources(collected_sources),
                 "calculations": collected_calculations,
                 "tool_calls": tool_call_log,
