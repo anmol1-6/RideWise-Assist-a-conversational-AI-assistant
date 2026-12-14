@@ -254,23 +254,29 @@ def get_my_bookings(
     valid_status = _validate_status(status)
     valid_limit = _validate_limit(limit)
 
-    sql = """
+    where_clause = "WHERE b.customer_id = ?"
+    params: list[Any] = [ctx.customer_id]
+    count_params: list[Any] = [ctx.customer_id]
+    if valid_status is not None:
+        where_clause += " AND b.booking_status = ?"
+        params.append(valid_status)
+        count_params.append(valid_status)
+
+    count_sql = f"SELECT COUNT(*) AS cnt FROM bookings b {where_clause};"
+    sql = f"""
         SELECT b.booking_id, b.customer_id, b.vehicle_id,
                v.model AS vehicle_model, v.vehicle_type, v.hub_name, v.registration_no,
                b.booked_at, b.scheduled_start, b.scheduled_end,
                b.actual_return_at, b.cancelled_at, b.booking_status, b.return_battery_pct
         FROM bookings b
         JOIN vehicles v ON b.vehicle_id = v.vehicle_id
-        WHERE b.customer_id = ?
+        {where_clause}
+        ORDER BY b.scheduled_start DESC LIMIT ?;
     """
-    params: list[Any] = [ctx.customer_id]
-    if valid_status is not None:
-        sql += " AND b.booking_status = ?"
-        params.append(valid_status)
-    sql += " ORDER BY b.scheduled_start DESC LIMIT ?;"
     params.append(valid_limit + 1)
 
     with readonly_connection(db_path) as conn:
+        total_matching = int(execute_readonly_query(conn, count_sql, tuple(count_params))[0]["cnt"])
         rows = execute_readonly_query(conn, sql, tuple(params))
 
     truncated = len(rows) > valid_limit
@@ -300,7 +306,11 @@ def get_my_bookings(
         source_tables=["bookings", "vehicles"],
         record_count=len(records),
         truncated=truncated,
-        extra_metadata={"status_filter": valid_status, "limit": valid_limit},
+        extra_metadata={
+            "status_filter": valid_status,
+            "limit": valid_limit,
+            "total_matching_count": total_matching,
+        },
     )
 
 
@@ -644,22 +654,28 @@ def get_customer_bookings_for_agent(
                 error="Customer not found.",
             )
 
-        sql = """
+        where_clause = "WHERE b.customer_id = ?"
+        params: list[Any] = [cid]
+        count_params: list[Any] = [cid]
+        if valid_status is not None:
+            where_clause += " AND b.booking_status = ?"
+            params.append(valid_status)
+            count_params.append(valid_status)
+
+        count_sql = f"SELECT COUNT(*) AS cnt FROM bookings b {where_clause};"
+        sql = f"""
             SELECT b.booking_id, b.customer_id, b.vehicle_id,
                    v.model AS vehicle_model, v.vehicle_type, v.hub_name, v.registration_no,
                    b.booked_at, b.scheduled_start, b.scheduled_end,
                    b.actual_return_at, b.cancelled_at, b.booking_status, b.return_battery_pct
             FROM bookings b
             JOIN vehicles v ON b.vehicle_id = v.vehicle_id
-            WHERE b.customer_id = ?
+            {where_clause}
+            ORDER BY b.scheduled_start DESC LIMIT ?;
         """
-        params: list[Any] = [cid]
-        if valid_status is not None:
-            sql += " AND b.booking_status = ?"
-            params.append(valid_status)
-        sql += " ORDER BY b.scheduled_start DESC LIMIT ?;"
         params.append(valid_limit + 1)
 
+        total_matching = int(execute_readonly_query(conn, count_sql, tuple(count_params))[0]["cnt"])
         rows = execute_readonly_query(conn, sql, tuple(params))
 
     truncated = len(rows) > valid_limit
@@ -689,7 +705,12 @@ def get_customer_bookings_for_agent(
         source_tables=["bookings", "vehicles"],
         record_count=len(records),
         truncated=truncated,
-        extra_metadata={"customer_id": cid, "status_filter": valid_status, "limit": valid_limit},
+        extra_metadata={
+            "customer_id": cid,
+            "status_filter": valid_status,
+            "limit": valid_limit,
+            "total_matching_count": total_matching,
+        },
     )
 
 
@@ -1267,3 +1288,4 @@ def get_kyc_status_summary(
         record_count=len(by_kyc),
         extra_metadata={"time_basis": "current_snapshot_status"},
     )
+

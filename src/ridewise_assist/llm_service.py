@@ -169,7 +169,19 @@ class NeoStatsLLMClient:
                 raise last_error from exc
 
             if status_code == 200:
-                return self._parse_success_response(raw_body)
+                parsed = self._parse_success_response(raw_body)
+                if (
+                    parsed.finish_reason == "length"
+                    and not (parsed.content or "").strip()
+                    and not parsed.tool_calls
+                    and self._reasoning_effort != "none"
+                    and param_adaptations < max_param_adaptations
+                ):
+                    payload["reasoning_effort"] = "none"
+                    self._reasoning_effort = "none"
+                    param_adaptations += 1
+                    continue
+                return parsed
 
             if status_code in (401, 403):
                 raise LLMServiceError(

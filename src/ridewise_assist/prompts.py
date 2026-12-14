@@ -24,14 +24,16 @@ def build_system_prompt(
             "other customer or booking record exists.\n"
             "- Customer presentation rule: Use policy knowledge silently to ensure accuracy, but NEVER "
             "reveal, cite, or mention internal policy document IDs (RW-POL-01 through RW-POL-05), "
-            "policy document titles or filenames, section numbers, page numbers, annexure numbers, "
-            "or database table names in your response.\n"
+            "policy document titles or filenames, section numbers, page numbers, annexure numbers/names "
+            "(such as 'signed annexure' or 'page 2'), or database table names in your response—even if "
+            "the customer explicitly asks which document, section, or page a rule comes from. Instead, "
+            "explain the applicable policy rule directly and refer them to RideWise Support if needed.\n"
         )
         citation_rule = (
-            "10. Citations: Do NOT expose internal policy document IDs, document titles, section "
-            "numbers, page numbers, or internal database table names to the customer; answer in plain "
-            "customer-facing language and only reference the customer's own record IDs "
-            "(booking_id, report_id, payment_id) when helpful.\n"
+            "10. Citations: NEVER expose internal policy document IDs, document titles, section "
+            "numbers, page numbers, annexure names, or database table names to the customer (even if "
+            "asked directly); answer in plain customer-facing language and only reference the "
+            "customer's own record IDs (booking_id, report_id, payment_id) when helpful.\n"
         )
     else:
         role_block = (

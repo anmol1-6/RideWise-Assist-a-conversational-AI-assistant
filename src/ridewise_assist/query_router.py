@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 from ridewise_assist.access_control import (
     AuthorizationError,
     SessionContext,
+    UserRole,
     require_valid_session,
 )
 from ridewise_assist.business_workflows import _dedup_sources
@@ -49,9 +51,50 @@ def _sanitize_history(conversation_history: list[dict[str, Any]] | None) -> list
     return cleaned[-MAX_HISTORY_MESSAGES:]
 
 
-def _format_tool_data_for_llm(tool_name: str, payload: dict[str, Any]) -> str:
+_CUSTOMER_REDACTED_KEYS: frozenset[str] = frozenset(
+    {
+        "document_id",
+        "document_title",
+        "chunk_id",
+        "section",
+        "section_title",
+        "page",
+        "policy_reference",
+        "source_tables",
+    }
+)
+
+_CUSTOMER_DOC_REF_RE = re.compile(
+    r"\bRW-POL-\d+\b|\bAnnexure\s+[A-Z0-9]+\b|\(\s*(?:page|p\.)\s*\d+[^)]*\)",
+    flags=re.IGNORECASE,
+)
+
+
+def _strip_internal_doc_refs(obj: Any) -> Any:
+    """Remove internal document IDs, pages, sections, and table names for customer LLM context."""
+    if isinstance(obj, dict):
+        return {
+            k: _strip_internal_doc_refs(v)
+            for k, v in obj.items()
+            if k not in _CUSTOMER_REDACTED_KEYS
+        }
+    if isinstance(obj, list):
+        return [_strip_internal_doc_refs(item) for item in obj]
+    if isinstance(obj, str):
+        cleaned = _CUSTOMER_DOC_REF_RE.sub("", obj)
+        return re.sub(r"\s{2,}", " ", cleaned).strip()
+    return obj
+
+
+def _format_tool_data_for_llm(
+    tool_name: str,
+    payload: dict[str, Any],
+    *,
+    role: UserRole = UserRole.SUPPORT_AGENT,
+) -> str:
     """Wrap tool output as untrusted structured data for the LLM with bounded size."""
-    serialized = json.dumps(payload, ensure_ascii=False)
+    safe_payload = _strip_internal_doc_refs(payload) if role is UserRole.CUSTOMER else payload
+    serialized = json.dumps(safe_payload, ensure_ascii=False)
     if len(serialized) > MAX_TOOL_OUTPUT_CHARS:
         serialized = serialized[:MAX_TOOL_OUTPUT_CHARS] + "... [TRUNCATED]"
     return (
@@ -326,7 +369,7 @@ def process_user_query(
                     {
                         "role": "user",
                         "content": (
-                            f"Tool execution result:\n{_format_tool_data_for_llm(t_name, payload)}\n"
+                            f"Tool execution result:\n{_format_tool_data_for_llm(t_name, payload, role=ctx.role)}\n"
                             "Use this data to either call another authorized tool or provide your final_answer JSON."
                         ),
                     }
@@ -374,7 +417,7 @@ def process_user_query(
                             {
                                 "role": "tool",
                                 "tool_call_id": tc.id,
-                                "content": _format_tool_data_for_llm(tc.name, err_payload),
+                                "content": _format_tool_data_for_llm(tc.name, err_payload, role=ctx.role),
                             }
                         )
                         continue
@@ -384,7 +427,7 @@ def process_user_query(
                         {
                             "role": "tool",
                             "tool_call_id": tc.id,
-                            "content": _format_tool_data_for_llm(tc.name, payload),
+                            "content": _format_tool_data_for_llm(tc.name, payload, role=ctx.role),
                         }
                     )
                 continue

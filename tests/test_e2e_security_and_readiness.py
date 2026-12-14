@@ -639,3 +639,65 @@ def test_phase5_reliability_and_failure_modes(tmp_path: Path, monkeypatch: pytes
     assert "sk-leak-test" not in err_reply["error"]
     assert "Traceback" not in err_reply["error"]
     assert "ValueError" in err_reply["error"]
+
+
+def test_hardening_total_matching_count_customer_doc_stripping_and_length_retry() -> None:
+    db_path = _require_real_db()
+    from ridewise_assist.query_router import _format_tool_data_for_llm
+
+    # 1. High-volume customer CUST0106 has 57 bookings; default limit=20 reports total_matching_count=57
+    cust106 = create_session("customer", "CUST0106", db_path=db_path)
+    res_106 = get_my_bookings(cust106, limit=20, db_path=db_path)
+    assert res_106["success"] is True
+    assert res_106["metadata"]["record_count"] == 20
+    assert res_106["metadata"]["truncated"] is True
+    assert res_106["metadata"]["total_matching_count"] == 57
+
+    # 2. Customer tool XML payload strips internal doc refs while Agent keeps them
+    sample_payload = {
+        "success": True,
+        "data": {"policy_reference": {"document_id": "RW-POL-03", "page": 2}},
+        "results": [{"document_id": "RW-POL-03", "section": "Annexure 1", "page": 2, "content": "Rule text"}],
+    }
+    cust_xml = _format_tool_data_for_llm("search_ridewise_policies", sample_payload, role=UserRole.CUSTOMER)
+    agent_xml = _format_tool_data_for_llm("search_ridewise_policies", sample_payload, role=UserRole.SUPPORT_AGENT)
+    assert "RW-POL-03" not in cust_xml
+    assert '"page"' not in cust_xml
+    assert "RW-POL-03" in agent_xml
+    assert '"page"' in agent_xml
+
+    # 3. Empty content with finish_reason='length' retries with reasoning_effort='none'
+    seen: list[dict[str, Any]] = []
+
+    def length_then_ok(url, headers, body, timeout):
+        payload = json.loads(body.decode("utf-8"))
+        seen.append(payload)
+        if len(seen) == 1:
+            return (
+                200,
+                json.dumps(
+                    {"choices": [{"finish_reason": "length", "message": {"role": "assistant", "content": ""}}]}
+                ),
+            )
+        return (
+            200,
+            json.dumps(
+                {"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": "OK"}}]}
+            ),
+        )
+
+    cfg = NeoStatsConfig(
+        base_url="https://neostats.example/v1",
+        api_key="sk-length-retry-dummy-123456",
+        model="gpt-6-luna",
+        timeout_seconds=5.0,
+        max_retries=0,
+        max_tokens=512,
+        tool_mode="json_plan",
+    )
+    client = NeoStatsLLMClient(cfg, transport=length_then_ok, sleep_fn=lambda _: None)
+    resp = client.chat_completion([{"role": "user", "content": "Hi"}])
+    assert resp.content == "OK"
+    assert len(seen) == 2
+    assert seen[1].get("reasoning_effort") == "none"
+

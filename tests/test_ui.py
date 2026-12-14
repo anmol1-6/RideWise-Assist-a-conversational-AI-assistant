@@ -385,7 +385,7 @@ def test_customer_hides_internal_policy_references_while_agent_sees_them() -> No
 
     cust_prompt = build_system_prompt(SessionContext(role=UserRole.CUSTOMER, customer_id="CUST0001"))
     agent_prompt = build_system_prompt(SessionContext(role=UserRole.SUPPORT_AGENT))
-    assert "Do NOT expose internal policy document IDs" in cust_prompt
+    assert "NEVER expose internal policy document IDs" in cust_prompt
     assert "Cite policy document ID and page number" in agent_prompt
 
     sample_msg = {

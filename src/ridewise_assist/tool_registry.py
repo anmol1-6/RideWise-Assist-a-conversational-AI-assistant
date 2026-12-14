@@ -322,10 +322,19 @@ class ToolRegistry:
                 if record_ref:
                     src["record_reference"] = record_ref
                 sources.append(src)
+        ordered_res: dict[str, Any] = {
+            "success": bool(res.get("success")),
+        }
+        if "metadata" in res:
+            ordered_res["metadata"] = res["metadata"]
+        if "data" in res:
+            ordered_res["data"] = res["data"]
+        if res.get("error") is not None:
+            ordered_res["error"] = res.get("error")
         return ToolExecutionOutcome(
             tool_name=tool_name,
             success=bool(res.get("success")),
-            payload=_json_safe(res),
+            payload=_json_safe(ordered_res),
             sources=_dedup_sources(sources),
             error=res.get("error"),
         )
