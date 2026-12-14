@@ -1,2 +1,2 @@
 pytest>=8.0.0
-
+streamlit>=1.35.0

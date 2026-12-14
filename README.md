@@ -2,8 +2,8 @@
 
 **RideWise Assist** is a hackathon MVP/prototype conversational AI assistant designed to answer questions from RideWise customers and support agents using RideWise's operational SQLite database (`ridewise.db`) and five policy documents.
 
-> **Current Stage:** Task 6 — NeoStats LLM Integration & Query Orchestration.  
-> Database access, policy retrieval, Decimal calculators, RBAC, role-aware tools, and NeoStats query orchestration are implemented and verified with mocked LLM tests. The Chat UI (Task 7) is not yet implemented, and live NeoStats endpoint calls await event credentials.
+> **Current Stage:** Task 7 — Streamlit Chat Interface Implemented.  
+> The full local stack (read-only SQLite, policy retrieval, Decimal calculators, RBAC, NeoStats query orchestrator, and Streamlit Chat UI) is implemented and verified with 144 automated tests (mocked LLM). Live NeoStats inference awaits event credentials.
 
 ---
 
@@ -11,6 +11,7 @@
 
 ```text
 .
+├── app.py                     # Streamlit chat interface entry point (`streamlit run app.py`)
 ├── data/
 │   ├── policies.json        # Structured policy chunks (5 PDFs + scanned annexures)
 │   └── policy_registry.json # Document manifest with SHA-256 checksums & chunk counts
@@ -27,7 +28,11 @@
 │       ├── prompts.py            # Role-aware system prompt & anti-injection instructions
 │       ├── query_router.py       # Bounded tool-calling orchestrator & strict JSON fallback
 │       ├── repository.py         # Parameterized role-scoped customer/agent SQL retrieval
-│       └── tool_registry.py      # Role-filtered tool schemas & strict argument validation
+│       ├── tool_registry.py      # Role-filtered tool schemas & strict argument validation
+│       └── ui/
+│           ├── __init__.py
+│           ├── components.py     # Minimal Streamlit chat, role & evidence UI components
+│           └── session_state.py  # Session initialization, reset & backend bridge
 ├── tests/
 │   ├── __init__.py
 │   ├── test_access_control.py    # Session & role enforcement tests
@@ -38,7 +43,8 @@
 │   ├── test_policy_service.py    # Policy KB loading, schema, and retrieval tests
 │   ├── test_query_router.py      # Mocked orchestration, loop-limit & security tests
 │   ├── test_repository.py        # Customer isolation, agent analytics, PII & injection tests
-│   └── test_tool_registry.py     # Role-gated tool registration & permission tests
+│   ├── test_tool_registry.py     # Role-gated tool registration & permission tests
+│   └── test_ui.py                # UI session, reset, error & backend integration tests
 ├── .env.example               # Placeholder environment variable template (no secrets)
 ├── .gitignore
 ├── requirements.txt
@@ -47,6 +53,7 @@
 ├── DISCOVERY_REPORT.md        # Requirements, policy KB, DB audit, architecture & test plan
 ├── INTEGRATION_TEST_SCENARIOS.md # 15 end-to-end mocked-LLM integration scenarios
 ├── POLICY_RETRIEVAL_TESTS.md  # 18-query retrieval quality evaluation report
+├── UI_IMPLEMENTATION.md       # Streamlit frontend architecture & backend integration notes
 └── README.md
 ```
 
@@ -114,10 +121,32 @@ RIDEWISE_DB_PATH="/path/to/ridewise.db" python3 -m pytest -v
 
 ---
 
-## Implementation Status (Not Yet Implemented)
+## Launching the Chat Interface
 
-The following stage is intentionally **not implemented yet**:
+1. Create a virtual environment and install dependencies:
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
+2. Export your database path and NeoStats LLM credentials (never commit `.env` or keys):
+   ```bash
+   export RIDEWISE_DB_PATH="/path/to/ridewise.db"
+   export NEOSTATS_BASE_URL="https://your-neostats-endpoint/v1"
+   export NEOSTATS_API_KEY="your-event-api-key"
+   export NEOSTATS_MODEL="your-event-model"
+   ```
+3. Launch the Streamlit application:
+   ```bash
+   streamlit run app.py
+   ```
+4. Select **Customer** (and enter a valid `customer_id`, e.g., `CUST0001`) or **Support Agent** on the welcome screen, then chat or click **New Conversation** at any time.
 
-- Chat UI (Streamlit web interface with role/`customer_id` selector and conversation reset)
-- Live NeoStats API verification (awaiting event credentials)
+---
+
+## Known Limitations
+
+- **Evaluation Role Selection:** Selecting Customer or Support Agent at session start is an evaluation mechanism, not production authentication.
+- **Static Snapshot:** `ridewise.db` is a static operational snapshot; read-only queries never mutate bookings, payments, or KYC status.
+- **Live LLM Credentials:** Live NeoStats endpoint calls require setting `NEOSTATS_BASE_URL`, `NEOSTATS_API_KEY`, and `NEOSTATS_MODEL` at evaluation time.
 
