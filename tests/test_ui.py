@@ -22,6 +22,8 @@ from ridewise_assist.config import NeoStatsConfig, get_database_path  # noqa: E4
 from ridewise_assist.llm_service import NeoStatsLLMClient  # noqa: E402
 from ridewise_assist.ui.session_state import (  # noqa: E402
     DEFAULT_HISTORY_WINDOW,
+    BackendStatus,
+    bootstrap_backend,
     build_bounded_history,
     init_ui_state,
     reset_conversation,
@@ -108,6 +110,8 @@ def test_app_entry_point_is_valid_and_ui_state_initializes() -> None:
         at.run()
         assert not at.exception
         assert at.title[0].value == "RideWise Assist"
+        assert isinstance(at.session_state["backend_status"], BackendStatus)
+        assert at.session_state["backend_status"].policy_kb_ready is True
 
 
 def test_streamlit_apptest_role_flows_and_new_conversation() -> None:
@@ -339,4 +343,35 @@ def test_customer_ui_cannot_bypass_backend_authorization() -> None:
     assert reply["tool_calls"][0]["success"] is False
     assert reply["tool_calls"][1]["success"] is False
     assert "not found" in reply["tool_calls"][1]["error"].lower()
+
+
+def test_bootstrap_backend_initializes_services_and_handles_missing_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db_path = _require_real_db()
+    monkeypatch.setenv("NEOSTATS_BASE_URL", "https://neostats.example/v1")
+    monkeypatch.setenv("NEOSTATS_API_KEY", "sk-dummy-bootstrap-secret-123456")
+    monkeypatch.setenv("NEOSTATS_MODEL", "neostats-chat-v1")
+
+    status, client = bootstrap_backend(db_path=db_path)
+    assert status.database_ready is True
+    assert status.table_count == 5
+    assert status.total_records == 5429
+    assert status.policy_kb_ready is True
+    assert status.policy_doc_count == 5
+    assert status.llm_ready is True
+    assert status.llm_model == "neostats-chat-v1"
+    assert status.all_ready is True
+    assert client is not None
+
+    monkeypatch.delenv("NEOSTATS_BASE_URL", raising=False)
+    monkeypatch.delenv("NEOSTATS_API_KEY", raising=False)
+    monkeypatch.delenv("NEOSTATS_MODEL", raising=False)
+    degraded_status, no_client = bootstrap_backend(db_path=db_path, load_env=False)
+    assert degraded_status.database_ready is True
+    assert degraded_status.policy_kb_ready is True
+    assert degraded_status.llm_ready is False
+    assert degraded_status.llm_error is not None
+    assert no_client is None
+
 

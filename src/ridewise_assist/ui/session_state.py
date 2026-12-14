@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, MutableMapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -18,14 +19,106 @@ from ridewise_assist.access_control import (
     create_session,
     require_valid_session,
 )
-from ridewise_assist.config import ConfigurationError
-from ridewise_assist.database import DatabaseError
+from ridewise_assist.config import (
+    ConfigurationError,
+    load_env_file,
+    load_neostats_config,
+)
+from ridewise_assist.database import DatabaseError, validate_database
 from ridewise_assist.llm_service import NeoStatsLLMClient, redact_secrets
+from ridewise_assist.policy_service import PolicyStoreError, load_policy_knowledge_base
 from ridewise_assist.query_router import MAX_HISTORY_MESSAGES, process_user_query
 
 DEFAULT_HISTORY_WINDOW = MAX_HISTORY_MESSAGES
 
 QueryFn = Callable[..., dict[str, Any]]
+
+
+@dataclass(frozen=True)
+class BackendStatus:
+    """Startup readiness status for RideWise Assist's in-process backend."""
+
+    database_ready: bool
+    policy_kb_ready: bool
+    llm_ready: bool
+    table_count: int = 0
+    total_records: int = 0
+    policy_doc_count: int = 0
+    policy_chunk_count: int = 0
+    llm_model: str | None = None
+    database_error: str | None = None
+    policy_error: str | None = None
+    llm_error: str | None = None
+
+    @property
+    def all_ready(self) -> bool:
+        return self.database_ready and self.policy_kb_ready and self.llm_ready
+
+
+def bootstrap_backend(
+    db_path: str | Path | None = None,
+    policies_path: str | Path | None = None,
+    *,
+    load_env: bool = True,
+) -> tuple[BackendStatus, NeoStatsLLMClient | None]:
+    """Automatically initialize and warm up DB, Policy KB, and NeoStats LLM client."""
+    if load_env:
+        load_env_file()
+
+    db_ready = False
+    table_count = 0
+    total_records = 0
+    db_error: str | None = None
+    try:
+        report = validate_database(db_path)
+        db_ready = bool(report.is_valid)
+        table_count = len(report.tables)
+        total_records = int(report.total_records)
+        if not db_ready:
+            db_error = "Database integrity or schema validation reported issues."
+    except (ConfigurationError, DatabaseError) as exc:
+        db_error = redact_secrets(str(exc))
+
+    pol_ready = False
+    pol_docs = 0
+    pol_chunks = 0
+    pol_error: str | None = None
+    try:
+        kb = load_policy_knowledge_base(policies_path)
+        pol_ready = True
+        pol_docs = len(kb.documents_by_id)
+        pol_chunks = len(kb.chunks)
+    except PolicyStoreError as exc:
+        pol_error = redact_secrets(str(exc))
+
+    llm_ready = False
+    llm_model: str | None = None
+    llm_error: str | None = None
+    llm_client: NeoStatsLLMClient | None = None
+    try:
+        cfg = load_neostats_config()
+        llm_client = NeoStatsLLMClient(cfg)
+        llm_ready = True
+        llm_model = cfg.model
+    except ConfigurationError as exc:
+        llm_error = redact_secrets(str(exc))
+
+    return (
+        BackendStatus(
+            database_ready=db_ready,
+            policy_kb_ready=pol_ready,
+            llm_ready=llm_ready,
+            table_count=table_count,
+            total_records=total_records,
+            policy_doc_count=pol_docs,
+            policy_chunk_count=pol_chunks,
+            llm_model=llm_model,
+            database_error=db_error,
+            policy_error=pol_error,
+            llm_error=llm_error,
+        ),
+        llm_client,
+    )
 
 
 def init_ui_state(state: MutableMapping[str, Any]) -> None:
@@ -38,6 +131,10 @@ def init_ui_state(state: MutableMapping[str, Any]) -> None:
         state["setup_error"] = None
     if "chat_error" not in state:
         state["chat_error"] = None
+    if "backend_status" not in state:
+        state["backend_status"] = None
+    if "backend_llm_client" not in state:
+        state["backend_llm_client"] = None
 
 
 def start_user_session(

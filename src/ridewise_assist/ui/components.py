@@ -84,6 +84,27 @@ def format_source_line(src: dict[str, Any]) -> str:
     return str(src)
 
 
+def _format_backend_status_caption(status: Any) -> str | None:
+    """Format a safe, concise backend startup status summary for the UI."""
+    if status is None:
+        return None
+    db_part = (
+        f"DB ready ({status.table_count} tables, {status.total_records} records)"
+        if getattr(status, "database_ready", False)
+        else "DB not ready"
+    )
+    pol_part = (
+        f"Policies ready ({status.policy_doc_count} docs, {status.policy_chunk_count} chunks)"
+        if getattr(status, "policy_kb_ready", False)
+        else "Policies not ready"
+    )
+    if getattr(status, "llm_ready", False):
+        llm_part = f"LLM ready ({status.llm_model})"
+    else:
+        llm_part = "LLM credentials not configured"
+    return f"Backend status: {db_part} · {pol_part} · {llm_part}"
+
+
 def render_welcome_screen(state: Any) -> None:
     """Render the initial role and Customer ID selection view."""
     st.title("RideWise Assist")
@@ -125,6 +146,10 @@ def render_welcome_screen(state: Any) -> None:
     if state.get("setup_error"):
         st.error(state["setup_error"])
 
+    status_caption = _format_backend_status_caption(state.get("backend_status"))
+    if status_caption:
+        st.caption(status_caption)
+
 
 def render_sidebar(state: Any, session: SessionContext) -> None:
     """Render role indicators and conversation/session controls in the sidebar."""
@@ -149,6 +174,11 @@ def render_sidebar(state: Any, session: SessionContext) -> None:
         if st.button("Switch Role / End Session", use_container_width=True, key="sidebar_switch_role"):
             switch_role_reset(state)
             st.rerun()
+
+        status_caption = _format_backend_status_caption(state.get("backend_status"))
+        if status_caption:
+            st.divider()
+            st.caption(status_caption)
 
 
 def render_evidence_panels(msg: dict[str, Any]) -> None:
@@ -262,7 +292,11 @@ def render_chat_interface(state: Any, session: SessionContext) -> None:
 
         with st.chat_message("assistant"):
             with st.spinner("Checking RideWise records and policies..."):
-                reply = submit_user_message(state, prompt)
+                reply = submit_user_message(
+                    state,
+                    prompt,
+                    llm_client=state.get("backend_llm_client"),
+                )
             if reply is not None:
                 st.markdown(reply.get("content", ""))
                 render_evidence_panels(reply)

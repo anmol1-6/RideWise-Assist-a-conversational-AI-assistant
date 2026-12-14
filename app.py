@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -19,9 +20,20 @@ from ridewise_assist.ui.components import (  # noqa: E402
     render_sidebar,
     render_welcome_screen,
 )
-from ridewise_assist.ui.session_state import init_ui_state  # noqa: E402
+from ridewise_assist.ui.session_state import bootstrap_backend, init_ui_state  # noqa: E402
 
 load_env_file()
+
+
+@st.cache_resource(show_spinner="Starting RideWise Assist backend...")
+def _start_backend_runtime(
+    _db_path_cfg: str,
+    _base_url_cfg: str,
+    _model_cfg: str,
+    _has_api_key: bool,
+):
+    """Initialize and cache backend services automatically when the UI starts."""
+    return bootstrap_backend()
 
 
 def main() -> None:
@@ -32,6 +44,16 @@ def main() -> None:
     )
     inject_minimal_styles()
     init_ui_state(st.session_state)
+
+    load_env_file()
+    status, llm_client = _start_backend_runtime(
+        os.environ.get("RIDEWISE_DB_PATH", ""),
+        os.environ.get("NEOSTATS_BASE_URL", ""),
+        os.environ.get("NEOSTATS_MODEL", ""),
+        bool(os.environ.get("NEOSTATS_API_KEY", "").strip()),
+    )
+    st.session_state["backend_status"] = status
+    st.session_state["backend_llm_client"] = llm_client
 
     session = st.session_state.get("session_context")
     if session is None:
